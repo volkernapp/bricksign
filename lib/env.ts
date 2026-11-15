@@ -1,0 +1,75 @@
+export interface D1Result<T = Record<string, unknown>> {
+  results: T[];
+  success: boolean;
+  meta?: Record<string, unknown>;
+}
+
+export interface D1Statement {
+  bind(...values: unknown[]): D1Statement;
+  first<T = Record<string, unknown>>(column?: string): Promise<T | null>;
+  run<T = Record<string, unknown>>(): Promise<D1Result<T>>;
+  all<T = Record<string, unknown>>(): Promise<D1Result<T>>;
+}
+
+export interface D1Database {
+  prepare(sql: string): D1Statement;
+  batch<T = Record<string, unknown>>(statements: D1Statement[]): Promise<D1Result<T>[]>;
+  exec(sql: string): Promise<{ count: number }>;
+}
+
+export type AppEnv = {
+  DB: D1Database;
+  FREEBUFF_CLIENT_ID?: string;
+  FREEBUFF_ISSUER?: string;
+  APP_ORIGIN?: string;
+  /** Optional strong secret for integration credential encryption. */
+  INTEGRATIONS_ENCRYPTION_KEY?: string;
+  /**
+   * ECDSA P-256 private key used to sign contracts, as base64 of the PKCS#8 DER
+   * (a PEM body is also accepted). Must come from Sites → Secrets.
+   */
+  SIGNING_PRIVATE_KEY?: string;
+  /** Comma separated emails allowed into /sadmin. */
+  SUPERADMIN_EMAILS?: string;
+};
+
+const FALLBACK_KEYS = [
+  "FREEBUFF_CLIENT_ID",
+  "FREEBUFF_ISSUER",
+  "APP_ORIGIN",
+  "INTEGRATIONS_ENCRYPTION_KEY",
+  "SIGNING_PRIVATE_KEY",
+  "SUPERADMIN_EMAILS",
+] as const;
+
+let cachedEnv: AppEnv | null = null;
+
+/**
+ * Resolves the Cloudflare bindings for the current request. Falls back to
+ * `process.env` (used by the Worker runtime and by `next dev`) so the same code
+ * works in both environments.
+ */
+export async function getAppEnv(): Promise<AppEnv> {
+  if (cachedEnv?.DB) return cachedEnv;
+
+  let env: Record<string, unknown> = {};
+  try {
+    const mod = await import("@opennextjs/cloudflare");
+    const ctx = await mod.getCloudflareContext({ async: true });
+    env = (ctx?.env ?? {}) as Record<string, unknown>;
+  } catch {
+    env = {};
+  }
+
+  for (const key of FALLBACK_KEYS) {
+    if (!env[key] && process.env[key]) env[key] = process.env[key];
+  }
+
+  cachedEnv = env as unknown as AppEnv;
+  return cachedEnv;
+}
+
+export async function getAppOrigin(): Promise<string> {
+  const env = await getAppEnv();
+  return (env.APP_ORIGIN || process.env.APP_ORIGIN || "http://localhost:3000").replace(/\/$/, "");
+}

@@ -1,0 +1,9 @@
+"use client";
+
+export function PrintButton() {
+  return (
+    <button type="button" className="btn btn-accent btn-sm" onClick={() => window.print()}>
+      Imprimir / Guardar PDF
+    </button>
+  );
+}

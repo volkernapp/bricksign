@@ -1,0 +1,97 @@
+import { all, ensureSchema, one } from "./db";
+import type { ContractTypeId } from "./tenant-db";
+
+export interface Plan {
+  id: string;
+  name: string;
+  tagline: string | null;
+  price_cents: number;
+  currency: string;
+  interval: string;
+  max_contracts_month: number;
+  max_users: number;
+  qualified_signature: number;
+  branding: number;
+  api_access: number;
+  allowed_types: string;
+  features: string;
+  stripe_price_id: string | null;
+  active: number;
+  position: number;
+  cost_note: string | null;
+}
+
+export function planFeatures(plan: Plan): string[] {
+  try {
+    const parsed = JSON.parse(plan.features);
+    return Array.isArray(parsed) ? parsed.map(String) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function planAllowedTypes(plan: Plan): ContractTypeId[] {
+  try {
+    const parsed = JSON.parse(plan.allowed_types);
+    return Array.isArray(parsed) ? (parsed as ContractTypeId[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function formatPrice(cents: number, currency = "EUR"): string {
+  return new Intl.NumberFormat("es-ES", {
+    style: "currency",
+    currency,
+    minimumFractionDigits: cents % 100 === 0 ? 0 : 2,
+  }).format(cents / 100);
+}
+
+export async function getPlans(activeOnly = true): Promise<Plan[]> {
+  await ensureSchema();
+  return all<Plan>(
+    `SELECT * FROM plans ${activeOnly ? "WHERE active = 1" : ""} ORDER BY position ASC, price_cents ASC`,
+  );
+}
+
+export async function getPlan(id: string): Promise<Plan | null> {
+  await ensureSchema();
+  return one<Plan>(`SELECT * FROM plans WHERE id = ?`, [id]);
+}
+
+export interface PlanLimitResult {
+  ok: boolean;
+  reason?: string;
+}
+
+export function checkContractAllowed(
+  plan: Plan,
+  type: ContractTypeId,
+  contractsThisMonth: number,
+): PlanLimitResult {
+  const allowed = planAllowedTypes(plan);
+  if (!allowed.includes(type)) {
+    return {
+      ok: false,
+      reason: `Tu plan ${plan.name} sólo permite estos contratos: ${allowed.join(", ") || "ninguno"}. Mejora a Premium para el resto de modelos.`,
+    };
+  }
+  if (plan.max_contracts_month >= 0 && contractsThisMonth >= plan.max_contracts_month) {
+    return {
+      ok: false,
+      reason: `Has alcanzado el límite de ${plan.max_contracts_month} contratos al mes del plan ${plan.name}. Mejora tu plan para seguir creando contratos.`,
+    };
+  }
+  return { ok: true };
+}
+
+export function checkSignatureAllowed(plan: Plan): PlanLimitResult {
+  if (!plan.qualified_signature) {
+    return {
+      ok: false,
+      reason:
+        "La firma electrónica está incluida en Premium y Agencia. En el plan Gratis puedes generar el borrador y descargarlo para firma manual.",
+    };
+  }
+  return { ok: true };
+}

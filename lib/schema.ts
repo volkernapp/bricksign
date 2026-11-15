@@ -1,0 +1,258 @@
+/**
+ * Control-plane schema (one D1 database) plus per-client contract tables.
+ * Contract data never lives in the control plane: each client gets its own
+ * physical tables, or a fully separate D1 database (see lib/tenant-db.ts).
+ */
+export const CONTROL_SCHEMA = `
+CREATE TABLE IF NOT EXISTS meta (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS plans (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  tagline TEXT,
+  price_cents INTEGER NOT NULL DEFAULT 0,
+  currency TEXT NOT NULL DEFAULT 'EUR',
+  interval TEXT NOT NULL DEFAULT 'month',
+  max_contracts_month INTEGER NOT NULL DEFAULT 3,
+  max_users INTEGER NOT NULL DEFAULT 1,
+  qualified_signature INTEGER NOT NULL DEFAULT 0,
+  branding INTEGER NOT NULL DEFAULT 0,
+  api_access INTEGER NOT NULL DEFAULT 0,
+  allowed_types TEXT NOT NULL DEFAULT '[]',
+  features TEXT NOT NULL DEFAULT '[]',
+  stripe_price_id TEXT,
+  active INTEGER NOT NULL DEFAULT 1,
+  position INTEGER NOT NULL DEFAULT 0,
+  cost_note TEXT
+);
+
+CREATE TABLE IF NOT EXISTS tenants (
+  id TEXT PRIMARY KEY,
+  slug TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  legal_name TEXT,
+  cif TEXT,
+  email TEXT,
+  phone TEXT,
+  address TEXT,
+  plan_id TEXT NOT NULL DEFAULT 'free',
+  status TEXT NOT NULL DEFAULT 'active',
+  owner_sub TEXT NOT NULL,
+  brand_color TEXT NOT NULL DEFAULT '#0d3b4f',
+  brand_accent TEXT NOT NULL DEFAULT '#c85a2b',
+  logo_text TEXT,
+  d1_mode TEXT NOT NULL DEFAULT 'shared',
+  d1_id TEXT,
+  d1_name TEXT,
+  stripe_customer_id TEXT,
+  stripe_subscription_id TEXT,
+  subscription_status TEXT,
+  current_period_end TEXT,
+  contracts_month INTEGER NOT NULL DEFAULT 0,
+  usage_period TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_tenants_owner ON tenants(owner_sub);
+
+CREATE TABLE IF NOT EXISTS memberships (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  user_sub TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'agent',
+  name TEXT,
+  email TEXT,
+  created_at TEXT NOT NULL,
+  UNIQUE(tenant_id, user_sub)
+);
+CREATE INDEX IF NOT EXISTS idx_memberships_sub ON memberships(user_sub);
+CREATE INDEX IF NOT EXISTS idx_memberships_tenant ON memberships(tenant_id);
+
+CREATE TABLE IF NOT EXISTS admins (
+  user_sub TEXT PRIMARY KEY,
+  email TEXT,
+  granted_by TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS invites (
+  token TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  email TEXT,
+  role TEXT NOT NULL DEFAULT 'agent',
+  created_by TEXT,
+  created_at TEXT NOT NULL,
+  accepted_at TEXT,
+  accepted_by TEXT
+);
+
+CREATE TABLE IF NOT EXISTS api_keys (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  prefix TEXT NOT NULL,
+  hash TEXT NOT NULL,
+  scope TEXT NOT NULL DEFAULT 'contracts:write',
+  created_by TEXT,
+  created_at TEXT NOT NULL,
+  last_used_at TEXT,
+  revoked_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_api_keys_tenant ON api_keys(tenant_id);
+
+CREATE TABLE IF NOT EXISTS integrations (
+  id TEXT PRIMARY KEY,
+  label TEXT NOT NULL,
+  cipher TEXT,
+  enabled INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT,
+  updated_by TEXT
+);
+
+CREATE TABLE IF NOT EXISTS email_log (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT,
+  contract_id TEXT,
+  to_email TEXT NOT NULL,
+  subject TEXT,
+  status TEXT NOT NULL,
+  provider_id TEXT,
+  error TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_email_log_tenant ON email_log(tenant_id);
+
+CREATE TABLE IF NOT EXISTS signature_events (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  contract_id TEXT NOT NULL,
+  actor_sub TEXT,
+  actor_email TEXT,
+  provider TEXT NOT NULL,
+  mode TEXT NOT NULL,
+  status TEXT NOT NULL,
+  doc_hash TEXT,
+  evidence TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sig_tenant ON signature_events(tenant_id);
+
+CREATE TABLE IF NOT EXISTS audit_log (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT,
+  actor_sub TEXT,
+  actor_email TEXT,
+  action TEXT NOT NULL,
+  entity TEXT,
+  entity_id TEXT,
+  meta TEXT,
+  prev_hash TEXT,
+  hash TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_audit_tenant ON audit_log(tenant_id);
+
+CREATE TABLE IF NOT EXISTS seals (
+  code TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  contract_id TEXT NOT NULL,
+  doc_hash TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_seals_contract ON seals(tenant_id, contract_id);
+
+CREATE TABLE IF NOT EXISTS legislation_cache (
+  cache_key TEXT PRIMARY KEY,
+  body TEXT NOT NULL,
+  fetched_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS webhook_events (
+  id TEXT PRIMARY KEY,
+  provider TEXT NOT NULL,
+  event_type TEXT,
+  payload TEXT,
+  created_at TEXT NOT NULL
+);
+`;
+
+export const PLAN_SEEDS: Array<Record<string, unknown>> = [
+  {
+    id: "free",
+    name: "Gratis",
+    tagline: "Para probar BrickSign con un arrendamiento al mes.",
+    price_cents: 0,
+    max_contracts_month: 3,
+    max_users: 1,
+    qualified_signature: 0,
+    branding: 0,
+    api_access: 0,
+    allowed_types: JSON.stringify(["arrendamiento_vivienda", "arrendamiento_temporal"]),
+    features: JSON.stringify([
+      "3 contratos al mes",
+      "1 usuario",
+      "Arrendamiento de vivienda habitual y de uso temporal",
+      "Formularios guiados y documento imprimible en PDF",
+      "Verificación de la cuenta con tarjeta a 0 €",
+    ]),
+    position: 1,
+    cost_note: "0 € · verificación con tarjeta a 0 €",
+  },
+  {
+    id: "premium",
+    name: "Premium",
+    tagline: "Para propietarios y pequeñas agencias que firman cada semana.",
+    price_cents: 1500,
+    max_contracts_month: -1,
+    max_users: 3,
+    qualified_signature: 1,
+    branding: 1,
+    api_access: 1,
+    allowed_types: JSON.stringify([
+      "arrendamiento_vivienda",
+      "arrendamiento_temporal",
+      "arras",
+      "encargo_venta",
+    ]),
+    features: JSON.stringify([
+      "Contratos ilimitados",
+      "Hasta 3 usuarios",
+      "Contratos con tu marca",
+      "Firma electrónica BrickSign incluida (evidencia criptográfica)",
+      "Los 4 modelos: arrendamiento, uso temporal, arras y encargo de venta",
+      "Envío por email, verificación pública y API / MCP",
+    ]),
+    position: 2,
+    cost_note: "15 € / mes · firma electrónica incluida",
+  },
+  {
+    id: "agencia",
+    name: "Agencia",
+    tagline: "Para agencias inmobiliarias con equipo y volumen alto.",
+    price_cents: 3900,
+    max_contracts_month: -1,
+    max_users: -1,
+    qualified_signature: 1,
+    branding: 1,
+    api_access: 1,
+    allowed_types: JSON.stringify([
+      "arrendamiento_vivienda",
+      "arrendamiento_temporal",
+      "arras",
+      "encargo_venta",
+    ]),
+    features: JSON.stringify([
+      "Todo lo incluido en Premium",
+      "Usuarios ilimitados",
+      "Portal de marca y plantillas propias",
+      "API y servidor MCP para portales inmobiliarios",
+      "Registro de auditoría exportable",
+      "Soporte prioritario",
+    ]),
+    position: 3,
+    cost_note: "39 € / mes · precio editable en superadmin",
+  },
+];

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="112" fill="#fdfbf6"/>
+  <g transform="translate(56 48) scale(3.2)">
+    <!-- chimney -->
+    <rect x="34" y="22" width="12" height="26" rx="1" fill="#0f6f7d"/>
+    <!-- roof -->
+    <path d="M62 8 L8 52 L19 52 L62 17 Z" fill="#0f6f7d"/>
+    <path d="M66 8 L120 52 L109 52 L66 17 Z" fill="#c0572a"/>
+    <!-- walls -->
+    <path d="M18 55 h43 v46 h-43 z" fill="#0f6f7d"/>
+    <path d="M67 55 h43 v46 h-43 z" fill="#c0572a"/>
+    <!-- brick courses -->
+    <g stroke="#fdfbf6" stroke-width="3.4" stroke-linecap="square">
+      <path d="M18 68 h92"/>
+      <path d="M18 80 h92"/>
+      <path d="M18 92 h92"/>
+      <path d="M46 55 v13"/>
+      <path d="M82 55 v13"/>
+      <path d="M36 68 v12"/>
+      <path d="M70 68 v12"/>
+      <path d="M50 80 v12"/>
+      <path d="M92 80 v12"/>
+    </g>
+    <!-- quill -->
+    <path d="M104 6 C99 30 86 54 64 74 C59 79 55 82 50 85 C52 76 58 64 68 51 C79 37 93 20 104 6 Z" fill="#0e2c3a"/>
+    <path d="M99 16 C89 36 76 52 62 70" stroke="#fdfbf6" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+    <path d="M50 85 L57 78 L60 88 Z" fill="#0e2c3a"/>
+  </g>
+</svg>

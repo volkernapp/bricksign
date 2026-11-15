@@ -1,0 +1,613 @@
+import {
+  amount,
+  euros,
+  longDate,
+  type ContractTypeDef,
+} from "./contracts";
+import type { SignatureRow } from "./tenant-db";
+import type { TenantRow } from "./tenants";
+
+function esc(value: string | undefined | null): string {
+  if (!value) return "________";
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function optional(value: string | undefined | null, fallback = ""): string {
+  return value ? esc(value) : fallback;
+}
+
+function textOr(value: string | undefined, fallback: string): string {
+  return value && value.trim() ? esc(value) : fallback;
+}
+
+interface RenderOptions {
+  type: ContractTypeDef;
+  values: Record<string, string>;
+  tenant: TenantRow;
+  contractId: string;
+  createdAt: string;
+  signatures: SignatureRow[];
+  seal?: { code: string; url: string; kid?: string | null; createdAt?: string } | null;
+}
+
+function partiesBlock(values: Record<string, string>, rows: Array<[string, string[]]>) {
+  return rows
+    .map(([label, fields]) => {
+      const [nameKey, nifKey, domicileKey, contactKey] = fields;
+      const name = values[nameKey];
+      const nif = values[nifKey];
+      const domicile = values[domicileKey];
+      const contact = values[contactKey] ?? "";
+      return `
+        <div class="party">
+          <p class="party-role">${esc(label)}</p>
+          <p><strong>${esc(name || "________________")}</strong>, con NIF/NIE ${esc(nif || "____________")},
+          ${values[`${nameKey.split("_")[0]}_estado_civil`] ? `${esc(values[`${nameKey.split("_")[0]}_estado_civil`])}, ` : ""}
+          con domicilio en ${esc(domicile || "________________________________")}${
+            values[`${nameKey.split("_")[0]}_telefono`]
+              ? `, teléfono ${esc(values[`${nameKey.split("_")[0]}_telefono`])}`
+              : ""
+          }${contact ? `, y correo electrónico ${esc(contact)}` : ""}.</p>
+        </div>`;
+    })
+    .join("");
+}
+
+function clause(n: number | string, title: string, body: string): string {
+  return `<section class="clause"><h3>${n}. ${esc(title)}</h3><p>${body}</p></section>`;
+}
+
+function propertyDescription(values: Record<string, string>): string {
+  const extras = [
+    values.inmueble_superficie ? `${esc(values.inmueble_superficie)} m² construidos` : "",
+    values.inmueble_habitaciones ? `${esc(values.inmueble_habitaciones)} habitaciones` : "",
+    values.inmueble_banos ? `${esc(values.inmueble_banos)} baños` : "",
+    values.inmueble_amueblado ? esc(values.inmueble_amueblado).toLowerCase() : "",
+    values.inmueble_certificado ? `certificado de eficiencia energética ${esc(values.inmueble_certificado)}` : "",
+  ].filter(Boolean);
+
+  return `<strong>${esc(values.inmueble_tipo || "Inmueble")}</strong> situado en ${esc(
+    values.inmueble_direccion || "________________________________",
+  )}, ${esc(values.inmueble_cp || "_____")} ${esc(values.inmueble_municipio || "__________")} (${
+    values.inmueble_provincia ? esc(values.inmueble_provincia) : "__________"
+  })${extras.length ? `, de ${extras.join(", ")}` : ""}.${
+    values.inmueble_refcatastral
+      ? ` Referencia catastral: <strong>${esc(values.inmueble_refcatastral)}</strong>.`
+      : ""
+  }${
+    values.inmueble_registro
+      ? ` Inscrito en el Registro de la Propiedad: ${esc(values.inmueble_registro)}.`
+      : ""
+  }${
+    values.inmueble_anexos ? ` Se incluyen como anexos: ${esc(values.inmueble_anexos)}.` : ""
+  }${
+    values.inmueble_propiedad_horizontal === "Sí"
+      ? " El inmueble forma parte de un edificio sujeto al régimen de propiedad horizontal, siendo de aplicación la Ley 8/2013, de 4 de junio, de Propiedad Horizontal y los estatutos de la comunidad, que el arrendatario/adquirente declara conocer."
+      : ""
+  }`;
+}
+
+function viviendaClauses(v: Record<string, string>): string {
+  const renta = euros(amount(v.renta_mensual));
+  const fianza = euros(amount(v.renta_mensual) * Number(v.fianza_meses || 1));
+  const total = Number(v.duracion_meses || 12);
+  return [
+    clause(
+      "Primera",
+      "Objeto",
+      `El arrendador cede al arrendatario el uso de la vivienda descrita en la estipulación anterior, destinada a <strong>${textOr(
+        v.destino,
+        "vivienda habitual y permanente",
+      )}</strong>, con exclusión de cualquier otro uso. La vivienda se entrega en buen estado de conservación y habitabilidad, con la cédula de habitabilidad o licencia equivalente cuando la normativa autonómica lo exija, y con el certificado de eficiencia energética registrado.`,
+    ),
+    clause(
+      "Segunda",
+      "Duración",
+      `El arrendamiento se pacta por un plazo de <strong>${total} meses</strong>, contados desde el ${longDate(
+        v.fecha_inicio,
+      )}. Si el arrendador es persona física, el contrato se prorrogará obligatoriamente por plazos anuales hasta alcanzar cinco años; si es persona jurídica, hasta siete años (arts. 9.1 y 9.2 LAU). El arrendatario podrá desistir del contrato una vez transcurridos seis meses, comunicándolo con ${textOr(
+        v.preaviso,
+        "30 días",
+      )} de antelación.`,
+    ),
+    clause(
+      "Tercera",
+      "Renta",
+      `La renta mensual es de <strong>${renta}</strong>, pagadera por mensualidades anticipadas, en los ${textOr(
+        v.renta_dia_pago,
+        "primeros cinco",
+      )} días de cada mes, mediante transferencia a la cuenta <strong>${textOr(
+        v.renta_iban,
+        "________________________________",
+      )}</strong>, sin que la entrega de recibos sea requisito para el pago. El retraso en el pago devengará el interés legal y, en su caso, el interés de demora pactado, sin perjuicio de la facultad resolutoria del arrendador (art. 27 LAU).`,
+    ),
+    clause(
+      "Cuarta",
+      "Actualización de la renta",
+      `La renta se actualizará anualmente conforme a: <strong>${textOr(
+        v.actualizacion,
+        "el índice de referencia aplicable",
+      )}</strong>. La revisión se notificará por escrito con el nuevo importe y la fecha de efecto, sin que pueda superar los límites legales vigentes, en particular los establecidos por la Ley 12/2023, de 24 de mayo, por el derecho a la vivienda y la disposición adicional única del Real Decreto-ley 7/2019 en los supuestos en que resulte aplicable.`,
+    ),
+    clause(
+      "Quinta",
+      "Fianza y garantías",
+      `El arrendatario entrega en este acto la cantidad de <strong>${fianza}</strong> como fianza legal equivalente a ${textOr(
+        v.fianza_meses,
+        "1",
+      )} mensualidad(es) de renta, que será depositada en el organismo autonómico correspondiente cuando la normativa lo exija y restituida a la finalización del contrato en el plazo legal de un mes (art. 36 LAU).${
+        v.garantia_adicional
+          ? ` Se pacta además una garantía adicional de ${euros(amount(v.garantia_adicional))}, sujeta al límite legal de dos mensualidades.`
+          : ""
+      }`,
+    ),
+    clause(
+      "Sexta",
+      "Suministros y gastos",
+      `Los suministros de luz, agua, gas y basuras se satisfarán conforme a lo siguiente: <strong>${textOr(
+        v.suministros,
+        "a cargo del arrendatario",
+      )}</strong>. Los gastos ordinarios de la comunidad de propietarios serán <strong>${textOr(
+        v.gastos_comunidad,
+        "a cargo del arrendador",
+      ).toLowerCase()}</strong> y el Impuesto sobre Bienes Inmuebles y las tasas municipales, <strong>${textOr(
+        v.ibi,
+        "a cargo del arrendador",
+      ).toLowerCase()}</strong>. Las obras de conservación y las reparaciones necesarias para mantener la vivienda habitable son a cargo del arrendador (art. 21 LAU); las pequeñas reparaciones por uso ordinario corresponden al arrendatario (art. 21.4 LAU).`,
+    ),
+    clause(
+      "Séptima",
+      "Convivencia, obras, cesión y mascotas",
+      `La vivienda se ocupará por ${textOr(
+        v.convivientes,
+        "las personas firmantes",
+      )}. Las obras de mejora: <strong>${textOr(
+        v.obras,
+        "no permitidas sin consentimiento escrito",
+      ).toLowerCase()}</strong>. La cesión y el subarriendo quedan <strong>${textOr(
+        v.subarriendo,
+        "prohibidos",
+      ).toLowerCase()}</strong>. Las mascotas: <strong>${textOr(
+        v.mascotas,
+        "no permitidas",
+      ).toLowerCase()}</strong>. El arrendatario se obliga a respetar el régimen de propiedad horizontal, las ordenanzas municipales y las normas de convivencia comunitaria.`,
+    ),
+    clause(
+      "Octava",
+      "Obligaciones de las partes",
+      `El arrendador entrega la vivienda con las instalaciones y servicios funcionando y responde de los vicios ocultos. El arrendatario se obliga a destinar la vivienda al uso pactado, a mantenerla en buen estado, a devolverla al término del contrato, a consentir las obras de conservación y a no realizar obras que modifiquen la configuración del inmueble sin consentimiento escrito. El arrendatario ${
+        v.seguro_arrendatario === "Sí, obligatorio"
+          ? "contratará y mantendrá un seguro de contenido y responsabilidad civil que deberá aportar al arrendador"
+          : "podrá contratar voluntariamente un seguro de contenido y responsabilidad civil"
+      }.`,
+    ),
+    clause(
+      "Novena",
+      "Resolución y extinción",
+      `Son causas de resolución las previstas en el art. 35 LAU, en particular la falta de pago de la renta o de las cantidades asimiladas, la infracción del destino pactado y las conductas contrarias a la convivencia, así como el resto de causas del art. 27 y de la normativa aplicable. La resolución se comunicará de forma fehaciente y con la antelación legalmente prevista.`,
+    ),
+    clause(
+      "Décima",
+      "Jurisdicción y fuero",
+      `Las partes se someten a los Juzgados y Tribunales del lugar del inmueble, con renuncia expresa a cualquier otro fuero, y a la legislación española. Antes de acudir a la vía judicial podrán someter sus controversias a mediación o arbitraje de consumo cuando proceda.`,
+    ),
+  ].join("");
+}
+
+function temporalClauses(v: Record<string, string>): string {
+  return [
+    clause(
+      "Primera",
+      "Objeto y causa de la temporalidad",
+      `El arrendador cede al arrendatario el uso de la vivienda identificada en el expositivo por un tiempo determinado y para un uso concreto: <strong>${textOr(
+        v.causa_temporal,
+        "uso temporal",
+      )}</strong>. Las partes hacen constar de forma expresa la causa que justifica la temporalidad: <em>${textOr(
+        v.causa_detalle,
+        "________________________________",
+      )}</em>, que constituye el motivo determinante del contrato y no una vivienda habitual. El arrendatario declara que no residirá de forma permanente en la vivienda y que dispone de otra vivienda habitual.${
+        v.uso_distinto ? ` Uso distinto a vivienda pactado: ${esc(v.uso_distinto)}.` : ""
+      }`,
+    ),
+    clause(
+      "Segunda",
+      "Duración",
+      `El arrendamiento se pacta desde el ${longDate(v.fecha_inicio)} hasta el ${longDate(
+        v.fecha_fin,
+      )}, sin que su duración pueda superar doce meses por temporada. El contrato se extinguirá automáticamente al vencimiento, sin prórroga forzosa ni tácita reconducción, salvo acuerdo expreso y escrito de las partes: <strong>${textOr(
+        v.prorroga_temporal,
+        "no prorrogable",
+      ).toLowerCase()}</strong>.`,
+    ),
+    clause(
+      "Tercera",
+      "Renta y fianza",
+      `La renta es de <strong>${euros(amount(v.renta_mensual))}</strong> con periodicidad <strong>${textOr(
+        v.renta_periodo,
+        "mensual",
+      ).toLowerCase()}</strong>, pagadera por anticipado en la cuenta <strong>${textOr(
+        v.renta_iban,
+        "________________________________",
+      )}</strong>. Se entrega una fianza de <strong>${textOr(
+        v.fianza_meses,
+        "1 mes",
+      )}</strong> de renta, que responde del cumplimiento de las obligaciones y se devuelve una vez comprobado el estado de la vivienda y el pago de los suministros.`,
+    ),
+    clause(
+      "Cuarta",
+      "Suministros, limpieza y conservación",
+      `Suministros: <strong>${textOr(v.suministros, "a cargo del arrendatario").toLowerCase()}</strong>. Limpieza final: <strong>${textOr(
+        v.limpieza,
+        "a cargo del arrendatario",
+      ).toLowerCase()}</strong>. El arrendatario responde de los desperfectos que excedan del deterioro por uso ordinario y devolverá las llaves y todos los accesos el último día del plazo.`,
+    ),
+    clause(
+      "Quinta",
+      "Naturaleza y normativa aplicable",
+      `El presente contrato se rige por la Ley 29/1994, de Arrendamientos Urbanos, en su régimen de arrendamiento para uso distinto del de vivienda (art. 3 LAU), y supletoriamente por el Código Civil. Las partes declaran conocer que este régimen no prevé prórroga obligatoria para el arrendador ni derecho de adquisición preferente, y que la vivienda no constituye la residencia habitual del arrendatario.`,
+    ),
+    clause(
+      "Sexta",
+      "Jurisdicción",
+      `Las partes se someten a los Juzgados y Tribunales del lugar del inmueble.`,
+    ),
+  ].join("");
+}
+
+function arrasClauses(v: Record<string, string>): string {
+  const tipo = v.arras_tipo || "penitenciales";
+  const consequence =
+    v.incumplimiento === "Pérdida total de las arras"
+      ? "el incumplimiento del comprador determinará la pérdida de la cantidad entregada en concepto de arras, y el del vendedor obligará a la devolución de la misma cantidad"
+      : v.incumplimiento === "Indemnización de daños y perjuicios"
+        ? "el incumplimiento faculta a la parte cumplidora para reclamar los daños y perjuicios causados, con imputación del importe entregado"
+        : "si el comprador incumple perderá el importe entregado y, si incumple el vendedor, deberá devolverlo duplicado (art. 1454 del Código Civil)";
+  return [
+    clause(
+      "Primera",
+      "Objeto del contrato",
+      `El vendedor se compromete a transmitir al comprador el pleno dominio del inmueble descrito en el expositivo, libre de cargas distintas de las expresamente relacionadas, y el comprador se compromete a adquirirlo en las condiciones que aquí se pactan.`,
+    ),
+    clause(
+      "Segunda",
+      "Precio",
+      `El precio total de la compraventa se fija en <strong>${euros(
+        amount(v.precio_total),
+      )}</strong>, que el comprador abonará en el momento del otorgamiento de la escritura pública, una vez descontada la cantidad entregada en concepto de arras.`,
+    ),
+    clause(
+      "Tercera",
+      "Cantidad entregada",
+      `En este acto el comprador entrega al vendedor <strong>${euros(
+        amount(v.arras_importe),
+      )}</strong> mediante ${textOr(
+        v.forma_pago,
+        "transferencia bancaria",
+      ).toLowerCase()}, desde la cuenta ${textOr(v.cuenta_comprador, "________")} a la cuenta ${textOr(
+        v.cuenta_vendedor,
+        "________",
+      )}, sirviendo el resguardo de la transferencia como justificante. Las partes califican esta entrega como <strong>arras ${esc(
+        tipo.toLowerCase(),
+      )}</strong>=${
+        tipo === "Confirmatorias"
+          ? " cantidades entregadas a cuenta que confirman la compraventa y se deducen del precio, sin facultar el desistimiento"
+          : tipo === "Penitenciales"
+            ? " cantidades que permiten a cualquiera de las partes desistir del contrato, con las consecuencias del art. 1454 del Código Civil"
+            : " cantidades que garantizan el cumplimiento y que se imputarán al precio como parte del mismo"
+      }.`,
+    ),
+    clause(
+      "Cuarta",
+      "Plazo para la escritura pública",
+      `Las partes se obligan a otorgar la escritura pública de compraventa en el plazo máximo que finaliza el ${longDate(
+        v.fecha_limite,
+      )}, ante notario ${textOr(
+        v.notaria,
+        "del municipio del inmueble",
+      )}. El comprador asumirá los gastos de notaría e inscripción y el impuesto de transmisiones patrimoniales o IVA/AJD según proceda; el vendedor asumirá la plusvalía municipal y el resto de gastos que le correspondan.`,
+    ),
+    clause(
+      "Quinta",
+      "Financiación",
+      v.financiacion && v.financiacion !== "No se pacta"
+        ? `El contrato queda sometido a la condición suspensiva de que el comprador obtenga financiación hipotecaria en <strong>${esc(
+            v.financiacion,
+          )}</strong> del precio, en un plazo de ${textOr(
+            v.plazo_financiacion,
+            "30 días naturales",
+          )}, en los términos de la Ley 5/2019, de 15 de marzo, reguladora de los contratos de crédito inmobiliario. Si la financiación denegada se acredita documentalmente dentro de plazo, el contrato quedará sin efecto y las arras se devolverán al comprador.`
+        : "El comprador renuncia al beneficio de excusión y no condiciona la compraventa a la obtención de financiación ajena, manifestando tener capacidad para abonar el precio íntegro.",
+    ),
+    clause(
+      "Sexta",
+      "Cargas, estado y propiedad horizontal",
+      `El vendedor declara que el inmueble se encuentra libre de cargas, arrendamientos y ocupantes salvo las expresamente relacionadas en el expositivo, y que las cuotas de comunidad y recibos están al corriente, aportando certificación de la administración. ${
+        v.inmueble_propiedad_horizontal === "Sí"
+          ? "El inmueble está sujeto al régimen de propiedad horizontal (Ley 8/2013, de 4 de junio) y se adjuntará la nota simple registral y los estatutos comunitarios."
+          : ""
+      } El comprador declara conocer el estado del inmueble y aceptarlo en la forma en que se entrega.`,
+    ),
+    clause(
+      "Séptima",
+      "Incumplimiento",
+      `En caso de incumplimiento del plazo o de las obligaciones asumidas, ${consequence}. Las partes podrán además reclamar la ejecución forzosa del contrato conforme al art. 1504 del Código Civil cuando proceda.`,
+    ),
+    clause(
+      "Octava",
+      "Impuestos y forma",
+      `La compraventa se documentará en escritura pública e inscripción en el Registro de la Propiedad. Las partes declaran que los datos y documentos aportados son veraces y que este contrato recoge su voluntad completa, sin otras condiciones que las aquí escritas. Las partes se someten a los Juzgados y Tribunales del lugar del inmueble.`,
+    ),
+  ].join("");
+}
+
+function encargoClauses(v: Record<string, string>): string {
+  const comision = v.comision_pct ? `${esc(v.comision_pct)} %` : "3 %";
+  return [
+    clause(
+      "Primera",
+      "Encargo y objeto",
+      `El propietario encarga a la agencia la comercialización del inmueble descrito en el expositivo, autorizándola a promocionarlo, publicitarlo, mostrar la vivienda y presentar ofertas, sin que la agencia quede facultada para firmar contratos en nombre del propietario ni para percibir cantidades del comprador salvo pacto escrito.`,
+    ),
+    clause(
+      "Segunda",
+      "Precio y condiciones de la venta",
+      `El precio de salida se fija en <strong>${euros(
+        amount(v.precio_salida),
+      )}</strong>. Margen de negociación autorizado: ${textOr(
+        v.precio_negociable,
+        "sin margen",
+      ).toLowerCase()}. Cualquier oferta que se aparte de estas condiciones se trasladará al propietario para su aceptación expresa y escrita.`,
+    ),
+    clause(
+      "Tercera",
+      "Honorarios",
+      `Los honorarios de la agencia se fijan en <strong>${comision}</strong> sobre el precio de venta efectivo, más IVA, con un mínimo de ${euros(
+        amount(v.comision_minimo),
+      )} cuando se haya pactado. Los honorarios serán abonados por <strong>${textOr(
+        v.pagador_comision,
+        "el vendedor",
+      ).toLowerCase()}</strong> y se devengarán en el momento del otorgamiento de la escritura pública o del contrato privado de compraventa con arras.`,
+    ),
+    clause(
+      "Cuarta",
+      "Régimen de exclusiva",
+      `El encargo se otorga en régimen de <strong>${textOr(
+        v.exclusiva,
+        "no exclusiva",
+      ).toLowerCase()}</strong>, por un plazo de <strong>${textOr(v.plazo_meses, "6")} meses</strong> desde la firma. ${textOr(
+        v.renovacion,
+        "No se prorroga automáticamente",
+      )}. En régimen de exclusiva la agencia se obliga a una actividad comercial efectiva y a informar mensualmente del resultado de la comercialización.`,
+    ),
+    clause(
+      "Quinta",
+      "Obligaciones de la agencia",
+      `La agencia se obliga a: (i) publicar anuncios veraces con el precio y las características reales del inmueble; (ii) no cobrar al comprador cantidades sin autorización escrita; (iii) custodiar las llaves con protocolo de entrega y devolución; (iv) mantener la confidencialidad de los datos del propietario; (v) informar de todas las ofertas recibidas; y (vi) cumplir la normativa autonómica de agentes inmobiliarios y de información al consumidor. Gastos de publicidad y fotografía: ${textOr(
+        v.gastos_marketing,
+        "a cargo de la agencia",
+      ).toLowerCase()}.`,
+    ),
+    clause(
+      "Sexta",
+      "Obligaciones del propietario",
+      `El propietario se obliga a: (i) acreditar su titularidad y ostentar facultades suficientes; (ii) aportar la documentación indicada en el expositivo en un plazo máximo de diez días; (iii) mantener el inmueble en condiciones de visita; (iv) comunicar las ofertas recibidas por otras vías durante la vigencia del encargo; y (v) no revocar el encargo en exclusiva durante su plazo sin abonar los honorarios pactados cuando exista comprador presentado por la agencia. Régimen de visitas: ${textOr(
+        v.visitas,
+        "con cita previa",
+      ).toLowerCase()}.`,
+    ),
+    clause(
+      "Séptima",
+      "Protección de datos y publicidad",
+      `Las partes tratan los datos personales conforme al Reglamento (UE) 2016/679 y a la Ley Orgánica 3/2018. ${textOr(
+        v.proteccion_datos,
+        "Se autoriza la publicación de datos del inmueble, no personales",
+      )}. La agencia no publicará el nombre, teléfono ni dirección exacta del propietario sin su consentimiento expreso, y atenderá los derechos de acceso, rectificación, supresión y oposición en la dirección indicada en el encabezamiento.`,
+    ),
+    clause(
+      "Octava",
+      "Duración, desistimiento y jurisdicción",
+      `El encargo finaliza por cumplimiento, por transcurso del plazo o por desistimiento escrito de cualquiera de las partes con quince días de preaviso, sin perjuicio de los honorarios devengados. Las partes se someten a los Juzgados y Tribunales del domicilio del propietario.`,
+    ),
+  ].join("");
+}
+
+function rgpdAnnex(v: Record<string, string>, tenant: TenantRow): string {
+  return `
+  <section class="annex">
+    <h3>Anexo I · Información sobre protección de datos (RGPD)</h3>
+    <p><strong>Responsable del tratamiento:</strong> ${
+      tenant.legal_name || tenant.name
+    }, con CIF ${tenant.cif || "___________"} y domicilio en ${
+      tenant.address || "________________________"
+    }. Correo de contacto: ${tenant.email || "___________"}.</p>
+    <p><strong>Finalidad:</strong> gestión del presente contrato, comunicación entre las partes, cumplimiento de obligaciones legales (fiscales, registrales y de depósito de fianza) y, en su caso, reclamación de cantidades.</p>
+    <p><strong>Base jurídica:</strong> ejecución del contrato (art. 6.1.b RGPD) y cumplimiento de obligaciones legales (art. 6.1.c RGPD).</p>
+    <p><strong>Conservación:</strong> durante la vigencia del contrato y los plazos legales de prescripción (6 años a efectos mercantiles y fiscales; 5 años para acciones personales).</p>
+    <p><strong>Destinatarios:</strong> administraciones públicas competentes, entidades bancarias para el cobro, notaría y registro cuando proceda, y proveedores tecnológicos que actúan como encargados del tratamiento con las garantías del art. 28 RGPD.</p>
+    <p><strong>Derechos:</strong> acceso, rectificación, supresión, oposición, limitación y portabilidad, escribiendo a ${
+      tenant.email || "___________"
+    }, así como reclamación ante la Agencia Española de Protección de Datos (www.aepd.es).</p>
+    <p>El arrendatario/comprador/propietario autoriza el envío de comunicaciones relacionadas con el contrato por medios electrónicos y la firma electrónica del mismo.</p>
+  </section>`;
+}
+
+function signatureBlock(
+  role: string,
+  name: string | undefined,
+  nif: string | undefined,
+  signatures: SignatureRow[],
+): string {
+  const signature = signatures.find((sig) => sig.signer_name && name && sig.signer_name === name);
+  const evidence = signature
+    ? `<p class="sig-evidence">Firmado electrónicamente · ${esc(signature.provider)}${
+        signature.completed_at ? ` · ${new Date(signature.completed_at).toLocaleString("es-ES")}` : ""
+      }<br/>Huella SHA-256 del documento: <code>${esc(signature.doc_hash.slice(0, 32))}…</code><br/>Hash encadenado: <code>${
+        signature.hash ? esc(signature.hash.slice(0, 32)) : "—"
+      }…</code></p>`
+    : `<p class="sig-evidence muted">Pendiente de firma</p>`;
+  return `
+    <div class="signature">
+      <p class="sig-role">${esc(role)}</p>
+      <p class="sig-name">${esc(name || "____________________________")}</p>
+      <p class="sig-nif">NIF/NIE ${esc(nif || "____________")}</p>
+      <div class="sig-line"></div>
+      <p class="sig-caption">Firma</p>
+      ${evidence}
+    </div>`;
+}
+
+export function renderContractHtml(options: RenderOptions): string {
+  const { type, values: v, tenant, contractId, createdAt, signatures, seal } = options;
+  const title = type.label;
+  const body =
+    type.id === "arrendamiento_vivienda"
+      ? viviendaClauses(v)
+      : type.id === "arrendamiento_temporal"
+        ? temporalClauses(v)
+        : type.id === "arras"
+          ? arrasClauses(v)
+          : encargoClauses(v);
+
+  const extra = v.clausulas_adicionales
+    ? clause("Adicional", "Cláusulas adicionales pactadas", esc(v.clausulas_adicionales).replace(/\n/g, "<br/>"))
+    : "";
+
+  const propertyClause =
+    type.id === "encargo_venta" || type.id === "arras"
+      ? clause("Expositiva", "Inmueble", propertyDescription(v))
+      : clause("Expositiva", "Inmueble", propertyDescription(v));
+
+  const parties =
+    type.id === "arrendamiento_vivienda"
+      ? partiesBlock(v, [
+          ["Arrendador/a", ["arrendador_nombre", "arrendador_nif", "arrendador_domicilio", "arrendador_email"]],
+          ["Arrendatario/a", ["arrendatario_nombre", "arrendatario_nif", "arrendatario_domicilio", "arrendatario_email"]],
+          ...(v.arrendatario_num === "2"
+            ? [["Segundo arrendatario/a", ["arrendatario2_nombre", "arrendatario2_nif", "", ""]] as [string, string[]]]
+            : []),
+        ])
+      : type.id === "arrendamiento_temporal"
+        ? partiesBlock(v, [
+            ["Arrendador/a", ["arrendador_nombre", "arrendador_nif", "arrendador_domicilio", "arrendador_email"]],
+            ["Arrendatario/a", ["arrendatario_nombre", "arrendatario_nif", "arrendatario_domicilio", "arrendatario_email"]],
+          ])
+        : type.id === "arras"
+          ? partiesBlock(v, [
+              ["Vendedor/a", ["vendedor_nombre", "vendedor_nif", "vendedor_domicilio", "vendedor_email"]],
+              ["Comprador/a", ["comprador_nombre", "comprador_nif", "comprador_domicilio", "comprador_email"]],
+            ])
+          : `<div class="party"><p class="party-role">Agencia</p><p><strong>${esc(
+              v.agencia_nombre || "________________",
+            )}</strong>, con CIF ${esc(v.agencia_cif || "____________")}, domicilio en ${esc(
+              v.agencia_domicilio || "________________________",
+            )}, teléfono ${esc(v.agencia_telefono || "____________")} y correo ${esc(
+              v.agencia_email || "____________",
+            )}; actúa en nombre propio como agencia inmobiliaria ${
+              v.agencia_registro ? `registrada con el nº ${esc(v.agencia_registro)}` : ""
+            }, representada en este encargo por ${esc(v.agente_nombre || "________________")}.</p></div>
+            ${partiesBlock(v, [["Propietario/a", ["propietario_nombre", "propietario_nif", "propietario_domicilio", "propietario_email"]]])}`;
+
+  const signaturesHtml =
+    type.id === "encargo_venta"
+      ? `${signatureBlock("Por la agencia", v.agente_nombre || v.agencia_nombre, v.agencia_cif, signatures)}
+         ${signatureBlock("El propietario/a", v.propietario_nombre, v.propietario_nif, signatures)}`
+      : type.id === "arras"
+        ? `${signatureBlock("El vendedor/a", v.vendedor_nombre, v.vendedor_nif, signatures)}
+           ${signatureBlock("El comprador/a", v.comprador_nombre, v.comprador_nif, signatures)}`
+        : `${signatureBlock("El arrendador/a", v.arrendador_nombre, v.arrendador_nif, signatures)}
+           ${signatureBlock("El arrendatario/a", v.arrendatario_nombre, v.arrendatario_nif, signatures)}
+           ${v.arrendatario_num === "2" ? signatureBlock("El segundo arrendatario/a", v.arrendatario2_nombre, v.arrendatario2_nif, signatures) : ""}`;
+
+  return `<article class="doc" id="contract-document">
+  <header class="doc-head">
+    <div>
+      <p class="doc-brand">${esc(tenant.logo_text || tenant.name)}</p>
+      <p class="doc-brand-meta">${esc(tenant.legal_name || tenant.name)}${
+        tenant.cif ? ` · CIF ${esc(tenant.cif)}` : ""
+      }${tenant.address ? `<br/>${esc(tenant.address)}` : ""}${
+        tenant.email ? `<br/>${esc(tenant.email)}` : ""
+      }${tenant.phone ? ` · ${esc(tenant.phone)}` : ""}</p>
+    </div>
+    <div class="doc-meta">
+      <p class="doc-kind">${esc(title)}</p>
+      <p>Referencia: <strong>${esc(contractId.slice(0, 8).toUpperCase())}</strong></p>
+      <p>Fecha de generación: ${new Date(createdAt).toLocaleDateString("es-ES")}</p>
+      <p>Lugar: ${esc(v.inmueble_municipio || "____________")}</p>
+    </div>
+  </header>
+
+  <h2>${esc(title)}</h2>
+
+  <section class="doc-parties">
+    <h3>Reunidos</h3>
+    <p>En ${esc(v.inmueble_municipio || "____________")}, a ${longDate(createdAt.slice(0, 10))}, comparecen:</p>
+    ${parties}
+    <p class="doc-interviene">Las partes se reconocen mutuamente capacidad legal suficiente para contratar y obligarse, y así lo manifiestan, y convienen las siguientes</p>
+  </section>
+
+  <h2 class="doc-stipulations">Estipulaciones</h2>
+  ${propertyClause}
+  ${body}
+  ${extra}
+
+  <section class="annex">
+    <h3>Anexo · Normativa de referencia</h3>
+    <ul>
+      ${type.legalBasis.map((item) => `<li>${esc(item)}</li>`).join("")}
+    </ul>
+    <p class="muted">Textos consolidados disponibles en el Boletín Oficial del Estado (www.boe.es). BrickSign incorpora las referencias normativas y mantiene el texto actualizado; el documento debe revisarse por un profesional cuando el caso lo requiera.</p>
+  </section>
+
+  ${rgpdAnnex(v, tenant)}
+
+  <section class="doc-signatures">
+    <h3>Firmas</h3>
+    <p>Y en prueba de conformidad, las partes firman el presente documento por medios electrónicos, en el lugar y fecha indicados.</p>
+    <div class="signature-grid">${signaturesHtml}</div>
+  </section>
+
+  ${
+    seal
+      ? `<section class="annex seal-block">
+    <h3>Sello de firma electrónica BrickSign</h3>
+    <p>Código de verificación: <strong>${esc(seal.code)}</strong> · Verificable en ${esc(seal.url)}</p>
+    <p>Firma electrónica avanzada (art. 26 eIDAS) generada por la plataforma con criptografía ECDSA P-256 sobre la huella SHA-256 del documento, cadena de firmas y marca de tiempo. Clave pública de firma: <code>${esc(seal.kid ?? "bricksign")}</code>. La huella y las firmas pueden comprobarse en el enlace de verificación; cualquier cambio en el documento invalida el sello.</p>
+  </section>`
+      : ""
+  }
+
+  <footer class="doc-foot">
+    <p>Documento generado con BrickSign · ${esc(tenant.name)} · ${esc(contractId)}</p>
+    <p class="muted">Huella de integridad del documento calculada con SHA-256. Cualquier modificación posterior invalida la firma.</p>
+  </footer>
+</article>`;
+}
+
+export function documentSignatureNames(v: Record<string, string>, typeId: string): Array<{ role: string; name: string; email: string; nif: string }> {
+  if (typeId === "encargo_venta") {
+    return [
+      { role: "agencia", name: v.agente_nombre || v.agencia_nombre || "Agencia", email: v.agencia_email || "", nif: v.agencia_cif || "" },
+      { role: "propietario", name: v.propietario_nombre || "", email: v.propietario_email || "", nif: v.propietario_nif || "" },
+    ];
+  }
+  if (typeId === "arras") {
+    return [
+      { role: "vendedor", name: v.vendedor_nombre || "", email: v.vendedor_email || "", nif: v.vendedor_nif || "" },
+      { role: "comprador", name: v.comprador_nombre || "", email: v.comprador_email || "", nif: v.comprador_nif || "" },
+    ];
+  }
+  const list = [
+    { role: "arrendador", name: v.arrendador_nombre || "", email: v.arrendador_email || "", nif: v.arrendador_nif || "" },
+    { role: "arrendatario", name: v.arrendatario_nombre || "", email: v.arrendatario_email || "", nif: v.arrendatario_nif || "" },
+  ];
+  if (v.arrendatario_num === "2" && v.arrendatario2_nombre) {
+    list.push({ role: "arrendatario2", name: v.arrendatario2_nombre, email: v.arrendatario_email || "", nif: v.arrendatario2_nif || "" });
+  }
+  return list;
+}
+
+export { esc, optional };

@@ -1,0 +1,170 @@
+import Link from "next/link";
+
+import { PublicShell } from "@/components/public-shell";
+import { SubmitButton } from "@/components/submit-button";
+import { Badge, Notice, formatDateTime } from "@/components/ui";
+import { renderContract } from "@/lib/contract-service";
+import { sha256Hex } from "@/lib/hash";
+import { getSeal } from "@/lib/signature-engine";
+import { getTenant, tenantDb } from "@/lib/tenants";
+
+import { signDocumentAction } from "../../actions";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Firmar documento" };
+
+export default async function FirmarPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ clienteId: string; token: string }>;
+  searchParams: Promise<{ ok?: string; error?: string }>;
+}) {
+  const { clienteId, token } = await params;
+  const query = await searchParams;
+  const tenant = await getTenant(clienteId);
+  const db = tenant ? tenantDb(tenant) : null;
+  const request = db ? await db.getSignatureRequestByToken(await sha256Hex(token)) : null;
+  const contract = request && db ? await db.get(request.contract_id) : null;
+
+  // Unknown workspace, unknown token and a deleted contract are one single
+  // state: the link cannot be used.
+  if (!tenant || !db || !request || !contract) {
+    return (
+      <PublicShell badge={tenant?.name}>
+        <Notice tone="danger" title="Enlace no válido">
+          Este enlace de firma no existe o ya se ha usado. Pide al responsable del contrato que te envíe uno
+          nuevo.
+        </Notice>
+      </PublicShell>
+    );
+  }
+
+  const { html, docHash } = await renderContract(tenant, contract);
+  const seal = contract.immutable ? await getSeal(tenant.id, contract.id) : null;
+  const expired = Date.parse(request.expires_at) < Date.now();
+
+  if (request.status === "signed" || query.ok) {
+    return (
+      <PublicShell badge={tenant.name}>
+        <div className="card" style={{ textAlign: "center" }}>
+          <p className="eyebrow">Firma completada</p>
+          <h1 style={{ fontSize: "1.6rem", margin: "8px 0 10px" }}>Documento firmado</h1>
+          <p className="small muted" style={{ marginBottom: 16 }}>
+            {request.signer_name}, tu firma ha quedado registrada con su huella criptográfica y su marca de
+            tiempo. Puedes cerrar esta ventana; el responsable del contrato ya tiene el justificante.
+          </p>
+          <div className="signature-status" style={{ textAlign: "left", marginBottom: 16 }}>
+            <span className="pulse-dot" />
+            <div>
+              <strong>{request.signer_name}</strong>
+              <p className="tiny muted">
+                {request.signer_email} · {formatDateTime(request.signed_at)}
+              </p>
+            </div>
+          </div>
+          {seal ? (
+            <div style={{ textAlign: "left" }}>
+              <p className="tiny muted">Código de verificación del contrato</p>
+              <p className="strong mono" style={{ marginBottom: 10 }}>{seal}</p>
+              <Link href={`/verificar/${seal}`} className="btn btn-teal btn-block">
+                Comprobar la firma
+              </Link>
+            </div>
+          ) : (
+            <p className="tiny muted">
+              El contrato quedará cerrado cuando firmen todas las partes. Guarda este enlace para consultarlo.
+            </p>
+          )}
+        </div>
+      </PublicShell>
+    );
+  }
+
+  return (
+    <PublicShell badge={tenant.name}>
+      {query.error ? (
+        <div style={{ marginBottom: 14 }}>
+          <Notice tone="danger">{query.error}</Notice>
+        </div>
+      ) : null}
+
+      <div className="card" style={{ marginBottom: 16 }}>
+        <div className="row-between" style={{ marginBottom: 10 }}>
+          <div>
+            <p className="eyebrow">Firma pendiente</p>
+            <h1 style={{ fontSize: "1.4rem", marginTop: 4 }}>{contract.title}</h1>
+          </div>
+          <Badge tone={expired ? "danger" : "warn"}>{expired ? "Caducado" : "Pendiente"}</Badge>
+        </div>
+        <div className="stack-sm">
+          <div className="row-between">
+            <span className="tiny muted">Firmante</span>
+            <span className="small">{request.signer_name}</span>
+          </div>
+          <div className="row-between">
+            <span className="tiny muted">Email verificado</span>
+            <span className="small">{request.signer_email}</span>
+          </div>
+          <div className="row-between">
+            <span className="tiny muted">Huella del documento</span>
+            <code className="integration-key" style={{ maxWidth: "55%", overflow: "hidden", textOverflow: "ellipsis" }}>
+              {docHash}
+            </code>
+          </div>
+        </div>
+      </div>
+
+      {expired ? (
+        <Notice tone="warn" title="Enlace caducado">
+          Este enlace ha caducado. Pide al responsable del contrato que te envíe uno nuevo.
+        </Notice>
+      ) : (
+        <form action={signDocumentAction} className="card stack-sm">
+          <input type="hidden" name="clienteId" value={tenant.id} />
+          <input type="hidden" name="token" value={token} />
+          <div className="field">
+            <label className="label" htmlFor="otp">Código de verificación</label>
+            <input
+              id="otp"
+              name="otp"
+              className="input"
+              inputMode="numeric"
+              pattern="[0-9]{6}"
+              maxLength={6}
+              required
+              placeholder="123456"
+              autoComplete="one-time-code"
+              style={{ letterSpacing: "0.4em", fontSize: "1.2rem", textAlign: "center" }}
+            />
+            <p className="hint">
+              Es el código de 6 dígitos que hemos enviado a {request.signer_email}. Si no lo encuentras, pide
+              que te reenvíen la solicitud: el código solo se envía a tu correo, nunca a terceros.
+            </p>
+          </div>
+          <label className="checkbox-row">
+            <input type="checkbox" name="consent" required />
+            <span className="small">
+              He leído el documento y acepto firmarlo electrónicamente. Mi identidad queda acreditada por el
+              código de un solo uso enviado a {request.signer_email}.
+            </span>
+          </label>
+          <SubmitButton className="btn btn-accent btn-block" pendingLabel="Firmando…">
+            Firmar documento
+          </SubmitButton>
+          <p className="tiny muted">
+            La firma se calcula con la huella SHA-256 del documento, tu identidad, la fecha y la firma
+            anterior, y queda registrada de forma inmutable. No se puede deshacer.
+          </p>
+        </form>
+      )}
+
+      <details className="card" style={{ marginTop: 16 }}>
+        <summary style={{ cursor: "pointer", fontWeight: 650 }}>Leer el documento completo</summary>
+        <div className="doc-wrap" style={{ marginTop: 14, maxHeight: 620, overflow: "auto" }}>
+          <div dangerouslySetInnerHTML={{ __html: html }} />
+        </div>
+      </details>
+    </PublicShell>
+  );
+}

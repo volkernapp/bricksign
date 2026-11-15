@@ -1,0 +1,289 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+
+import { CancelContractForm, SendContractForm, SendToSignatureForm } from "@/components/contract-forms";
+import {
+  Badge,
+  Card,
+  Notice,
+  PageHeader,
+  StatusBadge,
+  formatDateTime,
+} from "@/components/ui";
+import { requireTenantContext } from "@/lib/auth";
+import { primaryEmail, renderContract } from "@/lib/contract-service";
+import { mailjetConfig } from "@/lib/mailjet";
+import { getSeal, pendingSignatures } from "@/lib/signature-engine";
+import { tenantDb } from "@/lib/tenants";
+
+export const dynamic = "force-dynamic";
+
+export default async function ContractDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | undefined>>;
+}) {
+  const { id } = await params;
+  const query = await searchParams;
+  const { tenant, plan } = await requireTenantContext();
+  const db = tenantDb(tenant);
+  const contract = await db.get(id);
+  if (!contract) notFound();
+
+  const { html, docHash, values, type } = await renderContract(tenant, contract);
+  const signatures = await db.listSignatures(contract.id);
+  const signers = await pendingSignatures(tenant, contract);
+  const seal = contract.immutable ? await getSeal(tenant.id, contract.id) : null;
+  const mailjet = await mailjetConfig();
+  const suggestedEmail = primaryEmail(values) ?? "";
+
+  const okMessage: Record<string, string> = {
+    email: "Contrato enviado por email y registrado en el historial.",
+    firma: "Contrato enviado a firma. Cada parte recibe su enlace y su código de un solo uso.",
+    cancelled: "Contrato cancelado.",
+  };
+  const errorMessage: Record<string, string> = {
+    correo: "El envío de correo aún no está activado. Pide a un administrador de la plataforma que lo active.",
+    email: "No se pudo enviar el email. Revisa la dirección de destino y vuelve a intentarlo.",
+    plan_firma: "La firma digital está incluida en Premium y Agencia. Mejora el plan para firmar desde aquí.",
+    inmutable: "Un contrato firmado no se puede modificar ni cancelar.",
+    sin_email: "Añade una dirección de email antes de enviar el contrato.",
+    sin_firma: "El justificante de firma está disponible cuando todas las partes han firmado el contrato.",
+    notfound: "Contrato no encontrado.",
+  };
+  const errorText = query.error ? (errorMessage[query.error] ?? "No se pudo completar la acción.") : null;
+  const noticeText = query.aviso ?? null;
+  const signBlocked = !plan.qualified_signature
+    ? "La firma electrónica está incluida en Premium y Agencia."
+    : !mailjet.configured
+      ? "Falta activar el envío de correo en la plataforma: el código de verificación solo se entrega al email del firmante, nunca al responsable del contrato."
+      : undefined;
+
+  return (
+    <>
+      <PageHeader
+        eyebrow={`${type.short} · ${contract.id.slice(0, 8).toUpperCase()}`}
+        title={contract.title}
+        description={`Creado el ${formatDateTime(contract.created_at)}${
+          contract.signed_at ? ` · firmado el ${formatDateTime(contract.signed_at)}` : ""
+        }`}
+        action={
+          <div className="row" style={{ gap: 8 }}>
+            <StatusBadge status={contract.status} />
+            <Link href="/app/contratos" className="btn btn-ghost btn-sm">Volver</Link>
+          </div>
+        }
+      />
+
+      {query.ok && okMessage[query.ok] ? (
+        <div style={{ marginBottom: 16 }}>
+          <Notice tone="ok">{okMessage[query.ok]}</Notice>
+        </div>
+      ) : null}
+      {noticeText ? (
+        <div style={{ marginBottom: 16 }}>
+          <Notice tone="danger">{noticeText}</Notice>
+        </div>
+      ) : null}
+      {errorText ? (
+        <div style={{ marginBottom: 16 }}>
+          <Notice tone="danger">{errorText}</Notice>
+        </div>
+      ) : null}
+
+      <div className="wizard-grid">
+        <div className="stack">
+          <Card
+            title="Documento"
+            description="El texto se genera con tus datos, tu marca y la normativa citada. Ábrelo en una pestaña para imprimir o guardar en PDF."
+            action={
+              <Link href={`/app/contratos/${contract.id}/documento`} target="_blank" className="btn btn-ghost btn-sm">
+                Abrir documento ↗
+              </Link>
+            }
+          >
+            <div
+              className="doc-wrap"
+              style={{ maxHeight: 620, overflow: "auto" }}
+              /* The HTML is generated server-side from escaped form values. */
+              dangerouslySetInnerHTML={{ __html: html }}
+            />
+          </Card>
+
+          <Card title="Evidencia e integridad">
+            <div className="stack-sm">
+              <div className="row-between">
+                <span className="small muted">Huella SHA-256 del documento</span>
+                <code className="integration-key" style={{ maxWidth: "60%", overflow: "hidden", textOverflow: "ellipsis" }}>
+                  {docHash}
+                </code>
+              </div>
+              <div className="row-between">
+                <span className="small muted">Estado del registro</span>
+                <Badge tone={contract.immutable ? "ok" : "warn"}>
+                  {contract.immutable ? "Inmutable" : "Editable (borrador)"}
+                </Badge>
+              </div>
+              <div className="row-between">
+                <span className="small muted">Proveedor de firma</span>
+                <span className="small">{contract.signature_provider ?? "Sin iniciar"}</span>
+              </div>
+            </div>
+
+            {signatures.length ? (
+              <>
+                <hr className="divider" />
+                <div className="timeline">
+                  {signatures.map((signature) => (
+                    <div key={signature.id} className="timeline-item done">
+                      <span className="timeline-dot" />
+                      <div style={{ minWidth: 0 }}>
+                        <p className="small strong">{signature.signer_name}</p>
+                        <p className="tiny muted">
+                          {signature.signer_email} ·{" "}
+                          {signature.method === "bricksign_advanced"
+                            ? "firma BrickSign ES256"
+                            : "evidencia SHA-256"}{" "}
+                          · {formatDateTime(signature.completed_at ?? signature.created_at)}
+                        </p>
+                        <p className="tiny mono" style={{ wordBreak: "break-all", color: "#7b8b93" }}>
+                          hash {signature.hash?.slice(0, 24)}…
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <p className="tiny muted" style={{ marginTop: 12 }}>
+                Todavía no hay firmas registradas. Al firmar, se guarda el hash del documento y el hash
+                encadenado de cada firma.
+              </p>
+            )}
+          </Card>
+        </div>
+
+        <aside className="stack" style={{ position: "sticky", top: 86 }}>
+          {contract.status === "signed" ? (
+            <Card title="Contrato firmado">
+              <div className="signature-status" style={{ marginBottom: 12 }}>
+                <span className="pulse-dot" />
+                <div>
+                  <strong>Firmado y bloqueado</strong>
+                  <p className="tiny muted">{formatDateTime(contract.signed_at)}</p>
+                </div>
+              </div>
+              {seal ? (
+                <div style={{ marginBottom: 12 }}>
+                  <p className="tiny muted">Código de verificación</p>
+                  <p className="strong mono" style={{ marginBottom: 6 }}>{seal}</p>
+                  <Link href={`/verificar/${seal}`} target="_blank" className="link small">
+                    Abrir página de verificación ↗
+                  </Link>
+                </div>
+              ) : null}
+              <p className="tiny muted">
+                El documento no puede modificarse ni eliminarse. Cualquiera puede comprobar la integridad y las
+                firmas con el código de verificación.
+              </p>
+              <div className="stack-sm" style={{ marginTop: 12 }}>
+                <Link href={`/app/contratos/${contract.id}/documento`} target="_blank" className="btn btn-teal btn-block">
+                  Descargar / imprimir contrato
+                </Link>
+                <Link href={`/app/contratos/${contract.id}/justificante`} className="btn btn-ghost btn-block">
+                  Justificante de firma
+                </Link>
+              </div>
+            </Card>
+          ) : (
+            <>
+              <Card
+                title="Firma electrónica BrickSign"
+                description={
+                  plan.qualified_signature
+                    ? "Firma avanzada con evidencia criptográfica, sin depender de terceros."
+                    : "Incluida en Premium y Agencia."
+                }
+              >
+                <SendToSignatureForm
+                  contractId={contract.id}
+                  blockedReason={signBlocked}
+                  alreadySent={signers.some((signer) => signer.status === "pending")}
+                />
+              </Card>
+
+              {signers.length ? (
+                <Card title="Firmantes" description="El código de un solo uso se envía únicamente al email de cada firmante; aquí solo se muestra su enlace.">
+                  <div className="stack-sm">
+                    {signers.map((signer) => (
+                      <div key={signer.id} style={{ border: "1px solid var(--line)", borderRadius: 10, padding: "9px 11px" }}>
+                        <div className="row-between">
+                          <span className="small strong">{signer.name}</span>
+                          <Badge tone={signer.status === "signed" ? "ok" : signer.status === "pending" ? "warn" : "neutral"}>
+                            {signer.status === "signed" ? "Firmado" : signer.status === "pending" ? "Pendiente" : "Reemplazado"}
+                          </Badge>
+                        </div>
+                        <p className="tiny muted">{signer.email}</p>
+                        {signer.status === "pending" ? (
+                          <code
+                            className="integration-key"
+                            style={{ display: "block", marginTop: 6, wordBreak: "break-all", fontSize: ".68rem" }}
+                          >
+                            {signer.link}
+                          </code>
+                        ) : null}
+                        {signer.signedAt ? (
+                          <p className="tiny muted">Firmado el {formatDateTime(signer.signedAt)}</p>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                </Card>
+              ) : null}
+
+              <Card title="Enviar copia" description="Email informativo con el enlace de revisión del contrato.">
+                <SendContractForm contractId={contract.id} defaultEmail={suggestedEmail} />
+              </Card>
+
+              <Card title="Edición">
+                <div className="stack-sm">
+                  <Link href={`/app/contratos/${contract.id}/editar`} className="btn btn-ghost btn-block">
+                    Editar borrador
+                  </Link>
+                  <CancelContractForm contractId={contract.id} />
+                </div>
+              </Card>
+            </>
+          )}
+
+          <Card title="Datos del contrato">
+            <div className="stack-sm">
+              <div className="row-between">
+                <span className="tiny muted">Modelo</span>
+                <span className="small">{type.label}</span>
+              </div>
+              <div className="row-between">
+                <span className="tiny muted">Referencia</span>
+                <span className="small mono">{contract.id.slice(0, 8).toUpperCase()}</span>
+              </div>
+              <div className="row-between">
+                <span className="tiny muted">Creado por</span>
+                <span className="small">{contract.created_by_name ?? "—"}</span>
+              </div>
+              <div className="row-between">
+                <span className="tiny muted">Espacio</span>
+                <span className="small">{tenant.name}</span>
+              </div>
+              <div className="row-between">
+                <span className="tiny muted">Almacenamiento</span>
+                <span className="small">Aislamiento propio</span>
+              </div>
+            </div>
+          </Card>
+        </aside>
+      </div>
+    </>
+  );
+}

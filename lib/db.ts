@@ -1,0 +1,177 @@
+import { getAppEnv, type D1Database } from "./env";
+import { CONTROL_SCHEMA, PLAN_SEEDS } from "./schema";
+
+let schemaPromise: Promise<void> | null = null;
+
+export async function getDb(): Promise<D1Database> {
+  const env = await getAppEnv();
+  if (!env.DB) {
+    throw new Error("D1 binding `DB` is not available in this environment.");
+  }
+  return env.DB;
+}
+
+export async function all<T = Record<string, unknown>>(
+  sql: string,
+  params: unknown[] = [],
+): Promise<T[]> {
+  const db = await getDb();
+  const result = await db
+    .prepare(sql)
+    .bind(...params)
+    .all<T>();
+  return result.results ?? [];
+}
+
+export async function one<T = Record<string, unknown>>(
+  sql: string,
+  params: unknown[] = [],
+): Promise<T | null> {
+  const db = await getDb();
+  const row = await db
+    .prepare(sql)
+    .bind(...params)
+    .first<T>();
+  return row ?? null;
+}
+
+export async function run(sql: string, params: unknown[] = []): Promise<void> {
+  const db = await getDb();
+  await db
+    .prepare(sql)
+    .bind(...params)
+    .run();
+}
+
+export async function ensureSchema(): Promise<void> {
+  if (!schemaPromise) {
+    schemaPromise = (async () => {
+      const db = await getDb();
+      await db.exec(CONTROL_SCHEMA.replace(/\n/g, " "));
+      for (const plan of PLAN_SEEDS) {
+        await db
+          .prepare(
+            `INSERT INTO plans (id, name, tagline, price_cents, currency, interval, max_contracts_month, max_users, qualified_signature, branding, api_access, allowed_types, features, position, cost_note, active)
+             VALUES (?, ?, ?, ?, 'EUR', 'month', ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+             ON CONFLICT(id) DO NOTHING`,
+          )
+          .bind(
+            plan.id,
+            plan.name,
+            plan.tagline,
+            plan.price_cents,
+            plan.max_contracts_month,
+            plan.max_users,
+            plan.qualified_signature,
+            plan.branding,
+            plan.api_access,
+            plan.allowed_types,
+            plan.features,
+            plan.position,
+            plan.cost_note,
+          )
+          .run();
+      }
+      for (const id of ["mailjet", "stripe", "cloudflare"]) {
+        await db
+          .prepare(
+            `INSERT INTO integrations (id, label, enabled) VALUES (?, ?, 0) ON CONFLICT(id) DO NOTHING`,
+          )
+          .bind(id, INTEGRATION_LABELS[id] ?? id)
+          .run();
+      }
+      await db
+        .prepare(`INSERT INTO meta (key, value) VALUES ('schema_version', '1') ON CONFLICT(key) DO NOTHING`)
+        .run();
+
+      // One-time refresh of the plan feature copy for workspaces created before
+      // the wording change (firma propia + verificación pública).
+      const copyVersion = await db
+        .prepare(`SELECT value FROM meta WHERE key = 'plans_copy_v2'`)
+        .first<{ value: string }>();
+      if (!copyVersion) {
+        for (const plan of PLAN_SEEDS) {
+          await db
+            .prepare(`UPDATE plans SET features = ?, cost_note = COALESCE(?, cost_note) WHERE id = ?`)
+            .bind(plan.features, plan.cost_note ?? null, plan.id)
+            .run();
+        }
+        await db
+          .prepare(`INSERT INTO meta (key, value) VALUES ('plans_copy_v2', '1') ON CONFLICT(key) DO NOTHING`)
+          .run();
+      }
+
+      // The contract signing key now comes exclusively from Sites → Secrets.
+      // Older builds kept an auto-generated copy in the database: drop it.
+      await db.prepare(`DELETE FROM meta WHERE key = 'signing_key'`).run();
+
+      // BrickSign signs its contracts itself; the external qualified-signature
+      // adapter is gone, so drop its configuration row as well.
+      await db.prepare(`DELETE FROM integrations WHERE id = 'youtrust'`).run();
+
+      // One seal per contract: de-duplicate legacy rows, then enforce it so two
+      // parties signing at once cannot produce two codes.
+      await db
+        .prepare(
+          `DELETE FROM seals WHERE rowid NOT IN (SELECT MIN(rowid) FROM seals GROUP BY tenant_id, contract_id)`,
+        )
+        .run();
+      await db
+        .prepare(
+          `CREATE UNIQUE INDEX IF NOT EXISTS idx_seals_unique ON seals(tenant_id, contract_id)`,
+        )
+        .run();
+
+      // One-time wipe of one-time signature codes that older builds stored in
+      // clear text. The code is now only stored as `sha256(token:code)`.
+      const requestTables = await db
+        .prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name GLOB 'signature_requests_*'`)
+        .all<{ name: string }>();
+      for (const table of requestTables.results) {
+        const columns = await db.prepare(`PRAGMA table_info(${table.name})`).all<{ name: string }>();
+        if (!columns.results.some((column) => column.name === "otp_plain")) continue;
+        await db.prepare(`UPDATE ${table.name} SET otp_plain = NULL WHERE otp_plain IS NOT NULL`).run();
+        try {
+          await db.prepare(`ALTER TABLE ${table.name} DROP COLUMN otp_plain`).run();
+        } catch {
+          // SQLite without DROP COLUMN support: the column stays, but emptied.
+        }
+      }
+    })().catch((error) => {
+      schemaPromise = null;
+      throw error;
+    });
+  }
+  return schemaPromise;
+}
+
+export const INTEGRATION_LABELS: Record<string, string> = {
+  mailjet: "Mailjet · envío de contratos por email",
+  stripe: "Stripe · suscripciones y verificación a 0 €",
+  cloudflare: "Bases de datos independientes por cliente (avanzado)",
+};
+
+export async function metaGet(key: string): Promise<string | null> {
+  const row = await one<{ value: string }>(`SELECT value FROM meta WHERE key = ?`, [key]);
+  return row?.value ?? null;
+}
+
+export async function metaSet(key: string, value: string): Promise<void> {
+  await run(
+    `INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+    [key, value],
+  );
+}
+
+export function newId(prefix = ""): string {
+  const id = crypto.randomUUID().replace(/-/g, "");
+  return prefix ? `${prefix}_${id}` : id;
+}
+
+export function nowIso(): string {
+  return new Date().toISOString();
+}
+
+export function currentPeriod(): string {
+  return new Date().toISOString().slice(0, 7);
+}
