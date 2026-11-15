@@ -63,7 +63,9 @@ export default async function VerificarPage({ params }: { params: Promise<{ code
           </div>
           <div className="row-between">
             <span className="tiny muted">Modelo</span>
-            <span className="small">{type?.label ?? contract.type}</span>
+            <span className="small">
+              {contract.source === "pdf" ? "Documento PDF" : type?.label ?? contract.type}
+            </span>
           </div>
           <div className="row-between">
             <span className="tiny muted">Huella del documento</span>

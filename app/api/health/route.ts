@@ -1,4 +1,5 @@
 import { all, ensureSchema, getDb, metaGet, one } from "@/lib/db";
+import { filesReady } from "@/lib/documents";
 import { signingKeyStatus } from "@/lib/signature-engine";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +21,8 @@ export async function GET() {
         superadmin_configured: Number(admins?.n ?? 0) > 0,
         // "ready" only when the platform signing secret is present and valid.
         signature: await signingKeyStatus(),
+        // Object storage for uploaded PDF contracts.
+        files: (await filesReady()) ? "ready" : "missing",
       },
       { headers: { "Cache-Control": "no-store" } },
     );

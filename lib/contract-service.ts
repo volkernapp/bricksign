@@ -9,26 +9,39 @@ import {
   type ContractTypeDef,
 } from "./contracts";
 import { sha256HexFromBytes } from "./hash";
+import { readDocument } from "./documents";
 import { getAppOrigin } from "./env";
 import { checkContractAllowed, type Plan } from "./plans";
 import { contractsThisMonth, consumeContract, tenantDb, type TenantRow } from "./tenants";
-import type { ContractRow, ContractTypeId } from "./tenant-db";
+import { isUploadedContract, type ContractRow, type ContractTypeId } from "./tenant-db";
 
 export interface RenderedContract {
+  /** Empty for uploaded PDFs: those are served as their original file. */
   html: string;
   docHash: string;
   values: Record<string, string>;
-  type: ContractTypeDef;
+  type: ContractTypeDef | null;
 }
 
 /**
- * Canonical document: the text that is hashed and signed. It never includes
- * signature evidence, so adding signatures cannot change its hash.
+ * Canonical document: the content that is hashed and signed. For generated
+ * contracts it is the rendered text; for uploaded PDFs it is the file bytes.
+ * It never includes signature evidence, so signing cannot change its hash.
  */
 export async function baseDocument(
   tenant: TenantRow,
   contract: ContractRow,
 ): Promise<RenderedContract> {
+  if (isUploadedContract(contract)) {
+    const bytes = contract.file_key ? await readDocument(contract.file_key) : null;
+    if (!bytes) throw new Error("No se encuentra el archivo del documento.");
+    return {
+      html: "",
+      docHash: await sha256HexFromBytes(new Uint8Array(bytes)),
+      values: {},
+      type: null,
+    };
+  }
   const type = getContractType(contract.type);
   if (!type) throw new Error("Modelo de contrato desconocido");
   const values = JSON.parse(contract.data) as Record<string, string>;
@@ -50,6 +63,8 @@ export async function renderContract(
   contract: ContractRow,
 ): Promise<RenderedContract> {
   const base = await baseDocument(tenant, contract);
+  // Uploaded PDFs are shown as the original file, not re-rendered.
+  if (!base.type) return base;
   const db = tenantDb(tenant);
   const signatures = await db.listSignatures(contract.id);
   const sealRow = await one<{ code: string }>(

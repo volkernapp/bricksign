@@ -15,6 +15,7 @@ import { primaryEmail, renderContract } from "@/lib/contract-service";
 import { mailjetConfig } from "@/lib/mailjet";
 import { getSeal, pendingSignatures } from "@/lib/signature-engine";
 import { tenantDb } from "@/lib/tenants";
+import { isUploadedContract } from "@/lib/tenant-db";
 
 export const dynamic = "force-dynamic";
 
@@ -33,6 +34,7 @@ export default async function ContractDetailPage({
   if (!contract) notFound();
 
   const { html, docHash, values, type } = await renderContract(tenant, contract);
+  const isPdf = isUploadedContract(contract);
   const signatures = await db.listSignatures(contract.id);
   const signers = await pendingSignatures(tenant, contract);
   const seal = contract.immutable ? await getSeal(tenant.id, contract.id) : null;
@@ -43,6 +45,7 @@ export default async function ContractDetailPage({
     email: "Contrato enviado por email y registrado en el historial.",
     firma: "Contrato enviado a firma. Cada parte recibe su enlace y su código de un solo uso.",
     cancelled: "Contrato cancelado.",
+    subido: "PDF añadido. Revisa el documento y envíalo a firma cuando esté todo correcto.",
   };
   const errorMessage: Record<string, string> = {
     correo: "El envío de correo aún no está activado. Pide a un administrador de la plataforma que lo active.",
@@ -64,7 +67,7 @@ export default async function ContractDetailPage({
   return (
     <>
       <PageHeader
-        eyebrow={`${type.short} · ${contract.id.slice(0, 8).toUpperCase()}`}
+        eyebrow={`${isPdf ? "PDF" : type?.short ?? "Documento"} · ${contract.id.slice(0, 8).toUpperCase()}`}
         title={contract.title}
         description={`Creado el ${formatDateTime(contract.created_at)}${
           contract.signed_at ? ` · firmado el ${formatDateTime(contract.signed_at)}` : ""
@@ -95,22 +98,44 @@ export default async function ContractDetailPage({
 
       <div className="wizard-grid">
         <div className="stack">
-          <Card
-            title="Documento"
-            description="El texto se genera con tus datos, tu marca y la normativa citada. Ábrelo en una pestaña para imprimir o guardar en PDF."
-            action={
-              <Link href={`/app/contratos/${contract.id}/documento`} target="_blank" className="btn btn-ghost btn-sm">
-                Abrir documento ↗
-              </Link>
-            }
-          >
-            <div
-              className="doc-wrap"
-              style={{ maxHeight: 620, overflow: "auto" }}
-              /* The HTML is generated server-side from escaped form values. */
-              dangerouslySetInnerHTML={{ __html: html }}
-            />
-          </Card>
+          {isPdf ? (
+            <Card
+              title="Documento PDF"
+              description={`${contract.file_name ?? "documento.pdf"} · se firma el fichero tal cual, sin modificarlo.`}
+              action={
+                <Link
+                  href={`/app/contratos/${contract.id}/archivo`}
+                  target="_blank"
+                  className="btn btn-ghost btn-sm"
+                >
+                  Abrir PDF ↗
+                </Link>
+              }
+            >
+              <iframe
+                src={`/app/contratos/${contract.id}/archivo`}
+                title={contract.title}
+                style={{ width: "100%", height: 620, border: 0, borderRadius: 8, background: "#fff" }}
+              />
+            </Card>
+          ) : (
+            <Card
+              title="Documento"
+              description="El texto se genera con tus datos, tu marca y la normativa citada. Ábrelo en una pestaña para imprimir o guardar en PDF."
+              action={
+                <Link href={`/app/contratos/${contract.id}/documento`} target="_blank" className="btn btn-ghost btn-sm">
+                  Abrir documento ↗
+                </Link>
+              }
+            >
+              <div
+                className="doc-wrap"
+                style={{ maxHeight: 620, overflow: "auto" }}
+                /* The HTML is generated server-side from escaped form values. */
+                dangerouslySetInnerHTML={{ __html: html }}
+              />
+            </Card>
+          )}
 
           <Card title="Evidencia e integridad">
             <div className="stack-sm">
@@ -249,9 +274,16 @@ export default async function ContractDetailPage({
 
               <Card title="Edición">
                 <div className="stack-sm">
-                  <Link href={`/app/contratos/${contract.id}/editar`} className="btn btn-ghost btn-block">
-                    Editar borrador
-                  </Link>
+                  {isPdf ? (
+                    <p className="tiny muted">
+                      Los PDF subidos no se editan aquí. Si necesitas cambiarlo, cancela este expediente y sube
+                      la versión corregida.
+                    </p>
+                  ) : (
+                    <Link href={`/app/contratos/${contract.id}/editar`} className="btn btn-ghost btn-block">
+                      Editar borrador
+                    </Link>
+                  )}
                   <CancelContractForm contractId={contract.id} />
                 </div>
               </Card>
@@ -262,8 +294,16 @@ export default async function ContractDetailPage({
             <div className="stack-sm">
               <div className="row-between">
                 <span className="tiny muted">Modelo</span>
-                <span className="small">{type.label}</span>
+                <span className="small">{isPdf ? "Documento PDF" : type?.label ?? contract.type}</span>
               </div>
+              {isPdf ? (
+                <div className="row-between">
+                  <span className="tiny muted">Fichero</span>
+                  <span className="small" style={{ overflowWrap: "anywhere", textAlign: "right" }}>
+                    {contract.file_name ?? "documento.pdf"}
+                  </span>
+                </div>
+              ) : null}
               <div className="row-between">
                 <span className="tiny muted">Referencia</span>
                 <span className="small mono">{contract.id.slice(0, 8).toUpperCase()}</span>

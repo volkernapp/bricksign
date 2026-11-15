@@ -25,6 +25,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     type: contract.type,
     status: contract.status,
     title: contract.title,
+    source: contract.source,
+    file_name: contract.file_name,
     data: values,
     doc_hash: docHash,
     immutable: Boolean(contract.immutable),

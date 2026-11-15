@@ -7,6 +7,7 @@ import { renderContract } from "@/lib/contract-service";
 import { sha256Hex } from "@/lib/hash";
 import { getSeal } from "@/lib/signature-engine";
 import { getTenant, tenantDb } from "@/lib/tenants";
+import { isUploadedContract } from "@/lib/tenant-db";
 
 import { signDocumentAction } from "../../actions";
 
@@ -41,6 +42,8 @@ export default async function FirmarPage({
   }
 
   const { html, docHash } = await renderContract(tenant, contract);
+  const isPdf = isUploadedContract(contract);
+  const pdfUrl = `/firmar/${tenant.id}/${token}/documento`;
   const seal = contract.immutable ? await getSeal(tenant.id, contract.id) : null;
   const expired = Date.parse(request.expires_at) < Date.now();
 
@@ -159,12 +162,28 @@ export default async function FirmarPage({
         </form>
       )}
 
-      <details className="card" style={{ marginTop: 16 }}>
-        <summary style={{ cursor: "pointer", fontWeight: 650 }}>Leer el documento completo</summary>
-        <div className="doc-wrap" style={{ marginTop: 14, maxHeight: 620, overflow: "auto" }}>
-          <div dangerouslySetInnerHTML={{ __html: html }} />
+      {isPdf ? (
+        <div className="card" style={{ marginTop: 16 }}>
+          <p className="card-title" style={{ marginBottom: 10 }}>Documento a firmar</p>
+          <iframe
+            src={pdfUrl}
+            title={contract.title}
+            style={{ width: "100%", height: 640, border: 0, borderRadius: 8, background: "#fff" }}
+          />
+          <p className="tiny muted" style={{ marginTop: 10 }}>
+            <a href={pdfUrl} target="_blank" rel="noopener noreferrer" className="link">
+              Abrir el PDF en una pestaña nueva ↗
+            </a>
+          </p>
         </div>
-      </details>
+      ) : (
+        <details className="card" style={{ marginTop: 16 }}>
+          <summary style={{ cursor: "pointer", fontWeight: 650 }}>Leer el documento completo</summary>
+          <div className="doc-wrap" style={{ marginTop: 14, maxHeight: 620, overflow: "auto" }}>
+            <div dangerouslySetInnerHTML={{ __html: html }} />
+          </div>
+        </details>
+      )}
     </PublicShell>
   );
 }

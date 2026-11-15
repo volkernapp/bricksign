@@ -17,8 +17,24 @@ export interface D1Database {
   exec(sql: string): Promise<{ count: number }>;
 }
 
+export interface R2ObjectBody {
+  arrayBuffer(): Promise<ArrayBuffer>;
+}
+
+export interface R2Bucket {
+  put(
+    key: string,
+    value: ArrayBuffer | Uint8Array,
+    options?: { httpMetadata?: { contentType?: string } },
+  ): Promise<unknown>;
+  get(key: string): Promise<R2ObjectBody | null>;
+  delete(key: string): Promise<void>;
+}
+
 export type AppEnv = {
   DB: D1Database;
+  /** Object storage for uploaded PDF contracts. */
+  FILES?: R2Bucket;
   FREEBUFF_CLIENT_ID?: string;
   FREEBUFF_ISSUER?: string;
   APP_ORIGIN?: string;

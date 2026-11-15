@@ -89,7 +89,12 @@ export function SignatureReceipt({
 
       <h3>Documento</h3>
       <Row label="Título">{contract.title}</Row>
-      <Row label="Modelo">{type?.label ?? contract.type}</Row>
+      <Row label="Modelo">
+        {contract.source === "pdf" ? "Documento PDF" : type?.label ?? contract.type}
+      </Row>
+      {contract.source === "pdf" ? (
+        <Row label="Fichero">{contract.file_name ?? "documento.pdf"}</Row>
+      ) : null}
       <Row label="Referencia">{contract.id.slice(0, 8).toUpperCase()}</Row>
       <Row label="Creado">{formatDate(contract.created_at)}</Row>
       <Row label="Firmado">{formatDate(contract.signed_at)}</Row>

@@ -5,7 +5,32 @@ export type ContractTypeId =
   | "arrendamiento_vivienda"
   | "arrendamiento_temporal"
   | "arras"
-  | "encargo_venta";
+  | "encargo_venta"
+  | "documento_pdf";
+
+/** Contracts that are an uploaded PDF instead of a generated template. */
+export const UPLOADED_TYPE: ContractTypeId = "documento_pdf";
+
+export interface UploadedSigner {
+  name: string;
+  email: string;
+  nif?: string;
+  role?: string;
+}
+
+export function isUploadedContract(contract: { source?: string | null }): boolean {
+  return contract.source === "pdf";
+}
+
+/** Signers chosen when the PDF was uploaded; templates derive theirs from fields. */
+export function uploadedSigners(contract: { data: string }): UploadedSigner[] {
+  try {
+    const parsed = JSON.parse(contract.data) as { signers?: UploadedSigner[] };
+    return Array.isArray(parsed.signers) ? parsed.signers : [];
+  } catch {
+    return [];
+  }
+}
 
 export type ContractStatus = "draft" | "pending_signature" | "signed" | "cancelled";
 
@@ -24,6 +49,10 @@ export interface ContractRow {
   signature_provider: string | null;
   signature_ref: string | null;
   immutable: number;
+  /** "template" for generated contracts, "pdf" for uploaded documents. */
+  source: "template" | "pdf";
+  file_key: string | null;
+  file_name: string | null;
 }
 
 export interface SignatureRow {
@@ -197,8 +226,27 @@ export class TenantDatabase {
             signed_at TEXT,
             signature_provider TEXT,
             signature_ref TEXT,
-            immutable INTEGER NOT NULL DEFAULT 0
+            immutable INTEGER NOT NULL DEFAULT 0,
+            source TEXT NOT NULL DEFAULT 'template',
+            file_key TEXT,
+            file_name TEXT
           )`);
+        // Older tables predate uploaded PDFs: add the columns once.
+        const contractColumns = await exec.all<{ name: string }>(
+          `PRAGMA table_info(${this.contractsTable})`,
+        );
+        const contractColumn = (name: string) => contractColumns.some((column) => column.name === name);
+        if (!contractColumn("source")) {
+          await exec.exec(
+            `ALTER TABLE ${this.contractsTable} ADD COLUMN source TEXT NOT NULL DEFAULT 'template'`,
+          );
+        }
+        if (!contractColumn("file_key")) {
+          await exec.exec(`ALTER TABLE ${this.contractsTable} ADD COLUMN file_key TEXT`);
+        }
+        if (!contractColumn("file_name")) {
+          await exec.exec(`ALTER TABLE ${this.contractsTable} ADD COLUMN file_name TEXT`);
+        }
         await exec.exec(`
           CREATE TABLE IF NOT EXISTS ${this.signaturesTable} (
             id TEXT PRIMARY KEY,
@@ -284,13 +332,16 @@ export class TenantDatabase {
     return rows[0] ?? null;
   }
 
-  async create(row: Omit<ContractRow, "immutable">): Promise<void> {
+  async create(
+    row: Omit<ContractRow, "immutable" | "source" | "file_key" | "file_name"> &
+      Partial<Pick<ContractRow, "source" | "file_key" | "file_name">>,
+  ): Promise<void> {
     await this.ensure();
     const exec = await this.getExecutor();
     await exec.run(
       `INSERT INTO ${this.contractsTable}
-        (id, type, status, title, data, doc_hash, created_by, created_by_name, created_at, updated_at, signed_at, signature_provider, signature_ref, immutable)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, 0)`,
+        (id, type, status, title, data, doc_hash, created_by, created_by_name, created_at, updated_at, signed_at, signature_provider, signature_ref, immutable, source, file_key, file_name)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, 0, ?, ?, ?)`,
       [
         row.id,
         row.type,
@@ -302,6 +353,9 @@ export class TenantDatabase {
         row.created_by_name,
         row.created_at,
         row.updated_at,
+        row.source ?? "template",
+        row.file_key ?? null,
+        row.file_name ?? null,
       ],
     );
   }

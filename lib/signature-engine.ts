@@ -7,7 +7,7 @@ import { getAppEnv, getAppOrigin } from "./env";
 import { sha256Hex } from "./hash";
 import { contractEmailHtml, mailjetConfig, sendEmail } from "./mailjet";
 import { getTenant, tenantDb, type TenantRow } from "./tenants";
-import type { ContractRow } from "./tenant-db";
+import { isUploadedContract, uploadedSigners, type ContractRow } from "./tenant-db";
 
 /**
  * Firma electrónica de BrickSign (art. 26 eIDAS), generada por la plataforma.
@@ -206,15 +206,24 @@ export async function createSignatureRequests(
   tenant: TenantRow,
   contract: ContractRow,
 ): Promise<CreateRequestsResult> {
-  const type = getContractType(contract.type);
-  if (!type) throw new Error("Modelo de contrato desconocido");
-
-  const values = JSON.parse(contract.data) as Record<string, string>;
-  const signers = documentSignatureNames(values, type.id).filter(
-    (signer) => signer.name && signer.email,
-  );
-  if (!signers.length) {
-    return { ok: false, message: "Añade el email de las partes antes de enviar el contrato a firma." };
+  // Templates derive their signers from the form; uploaded PDFs carry the
+  // signer list chosen at upload time.
+  const signers = isUploadedContract(contract)
+    ? uploadedSigners(contract).map((signer) => ({
+        role: signer.role ?? "firmante",
+        name: signer.name,
+        email: signer.email,
+        nif: signer.nif ?? null,
+      }))
+    : (() => {
+        const type = getContractType(contract.type);
+        if (!type) throw new Error("Modelo de contrato desconocido");
+        const values = JSON.parse(contract.data) as Record<string, string>;
+        return documentSignatureNames(values, type.id);
+      })();
+  const validSigners = signers.filter((signer) => signer.name && signer.email);
+  if (!validSigners.length) {
+    return { ok: false, message: "Añade el nombre y el email de los firmantes antes de enviar el documento a firma." };
   }
 
   const keyStatus = await signingKeyStatus();
@@ -241,7 +250,7 @@ export async function createSignatureRequests(
   const { docHash } = await baseDocument(tenant, contract);
   await db.clearPendingRequests(contract.id);
 
-  for (const signer of signers) {
+  for (const signer of validSigners) {
     const token = randomHex();
     const otp = generateOtp();
     const link = `${origin}/firmar/${tenant.id}/${token}`;
@@ -296,12 +305,12 @@ export async function createSignatureRequests(
     action: "signature.requests_created",
     entity: "contract",
     entityId: contract.id,
-    meta: { signers: signers.length, doc_hash: docHash },
+    meta: { signers: validSigners.length, doc_hash: docHash },
   });
 
   return {
     ok: true,
-    message: `Enviado a ${signers.length} firmante(s): cada uno recibe su enlace y su código por email.`,
+    message: `Enviado a ${validSigners.length} firmante(s): cada uno recibe su enlace y su código por email.`,
   };
 }
 

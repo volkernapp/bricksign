@@ -39,7 +39,12 @@ export default async function ContractsPage({
         eyebrow="Expediente"
         title="Contratos"
         description="Todos los contratos de tu espacio de trabajo. Los firmados son inmutables y conservan su evidencia."
-        action={<Link href="/app/contratos/nuevo" className="btn btn-accent">Nuevo contrato</Link>}
+        action={
+          <div className="row" style={{ gap: 8 }}>
+            <Link href="/app/contratos/subir" className="btn btn-ghost">Subir PDF</Link>
+            <Link href="/app/contratos/nuevo" className="btn btn-accent">Nuevo contrato</Link>
+          </div>
+        }
       />
 
       <div className="row" style={{ gap: 8, marginBottom: 16 }}>
@@ -86,7 +91,9 @@ export default async function ContractsPage({
                           <span className="tiny muted">{contract.id.slice(0, 8).toUpperCase()}</span>
                         </Link>
                       </td>
-                      <td className="small">{type?.short ?? contract.type}</td>
+                      <td className="small">
+                        {type?.short ?? (contract.source === "pdf" ? "PDF" : contract.type)}
+                      </td>
                       <td><StatusBadge status={contract.status} /></td>
                       <td className="small muted">{formatDateTime(contract.created_at)}</td>
                       <td className="small muted">{contract.signed_at ? formatDateTime(contract.signed_at) : "—"}</td>
