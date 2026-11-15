@@ -14,3 +14,6 @@ tsconfig.tsbuildinfo
 /freebuff-sites-build/
 /.open-next/
 /.wrangler/
+
+# Respaldos locales (bundle + zip): no van al repositorio
+/backups/
