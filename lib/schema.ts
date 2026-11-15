@@ -177,6 +177,59 @@ CREATE TABLE IF NOT EXISTS webhook_events (
   payload TEXT,
   created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS norms (
+  id TEXT PRIMARY KEY,
+  slug TEXT NOT NULL,
+  titulo TEXT NOT NULL,
+  rango TEXT,
+  departamento TEXT,
+  ambito TEXT,
+  url_html TEXT,
+  url_eli TEXT,
+  estado TEXT,
+  vigente INTEGER NOT NULL DEFAULT 1,
+  fecha_publicacion TEXT,
+  fecha_vigencia TEXT,
+  fecha_actualizacion TEXT,
+  estatus_derogacion TEXT,
+  estatus_anulacion TEXT,
+  articulos TEXT NOT NULL DEFAULT '[]',
+  plantillas TEXT NOT NULL DEFAULT '[]',
+  activa INTEGER NOT NULL DEFAULT 1,
+  position INTEGER NOT NULL DEFAULT 0,
+  ultima_comprobacion TEXT,
+  ultimo_error TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS norm_runs (
+  id TEXT PRIMARY KEY,
+  trigger TEXT NOT NULL,
+  actor TEXT,
+  status TEXT NOT NULL,
+  started_at TEXT NOT NULL,
+  finished_at TEXT,
+  checked INTEGER NOT NULL DEFAULT 0,
+  changed INTEGER NOT NULL DEFAULT 0,
+  errors INTEGER NOT NULL DEFAULT 0,
+  detail TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_norm_runs_started ON norm_runs(started_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_norm_runs_one_running ON norm_runs(status) WHERE status = 'running';
+
+CREATE TABLE IF NOT EXISTS norm_changes (
+  id TEXT PRIMARY KEY,
+  norm_id TEXT NOT NULL,
+  run_id TEXT,
+  kind TEXT NOT NULL,
+  summary TEXT,
+  before_value TEXT,
+  after_value TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_norm_changes_created ON norm_changes(created_at DESC);
 `;
 
 export const PLAN_SEEDS: Array<Record<string, unknown>> = [

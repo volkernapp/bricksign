@@ -112,7 +112,7 @@ const propertyFields: FieldDef[] = [
     label: "El inmueble forma parte de un edificio en régimen de propiedad horizontal",
     type: "select",
     options: ["Sí", "No"],
-    help: "Si es «Sí», se adjuntará como anexo la referencia a la escritura de división horizontal y a los estatutos de la comunidad (Ley 8/2013, de 4 de junio, de Propiedad Horizontal).",
+    help: "Si es «Sí», se adjuntará como anexo la referencia a la escritura de división horizontal y a los estatutos de la comunidad (Ley 49/1960, de 21 de julio, de Propiedad Horizontal).",
   },
 ];
 
@@ -127,7 +127,7 @@ export const CONTRACT_TYPES: ContractTypeDef[] = [
       "Ley 29/1994, de 24 de noviembre, de Arrendamientos Urbanos (arts. 6, 9, 12, 14, 17, 18, 20, 21, 36 y 37)",
       "Real Decreto-ley 7/2019, de 1 de marzo, de medidas urgentes en materia de vivienda y alquiler",
       "Ley 12/2023, de 24 de mayo, por el derecho a la vivienda",
-      "Real Decreto 1312/2024, de 23 de diciembre (índice de referencia para la actualización anual de rentas)",
+      "Resolución de 18 de diciembre de 2024, del Instituto Nacional de Estadística, por la que se define el índice de referencia para la actualización anual de las rentas (disposición adicional 11.ª LAU)",
     ],
     badge: "LAU · vivienda permanente",
     sections: [
@@ -268,7 +268,7 @@ export const CONTRACT_TYPES: ContractTypeDef[] = [
       "Ley 29/1994, de 24 de noviembre, de Arrendamientos Urbanos (arts. 2, 3, 4, 5 y 36)",
       "Ley 12/2023, de 24 de mayo, por el derecho a la vivienda",
       "Código Civil (arts. 1542 y siguientes, arrendamiento de cosas)",
-      "Real Decreto 1312/2024, de 23 de diciembre (índice de referencia para la actualización anual de rentas)",
+      "Resolución de 18 de diciembre de 2024, del Instituto Nacional de Estadística, por la que se define el índice de referencia para la actualización anual de las rentas (disposición adicional 11.ª LAU)",
       "RGPD (UE) 2016/679 y LOPDGDD 3/2018",
     ],
     badge: "LAU · habitación",
@@ -413,7 +413,7 @@ export const CONTRACT_TYPES: ContractTypeDef[] = [
       "Arras confirmatorias, penitenciales o penales sobre la compraventa futura de una vivienda: asegura el precio, el objeto y el plazo para elevar a escritura pública.",
     legalBasis: [
       "Código Civil (arts. 1445, 1454, 1504 y 1506)",
-      "Ley 8/2013, de 4 de junio, de Propiedad Horizontal",
+      "Ley 49/1960, de 21 de julio, de Propiedad Horizontal",
       "Ley 5/2019, de 15 de marzo, reguladora de los contratos de crédito inmobiliario",
       "Ley 12/2023, de 24 de mayo, por el derecho a la vivienda",
     ],
@@ -487,7 +487,7 @@ export const CONTRACT_TYPES: ContractTypeDef[] = [
     legalBasis: [
       "Código Civil (arts. 1709 y siguientes, contrato de mandato)",
       "Ley 12/2023, de 24 de mayo, por el derecho a la vivienda",
-      "Ley 8/2013, de 4 de junio, de Propiedad Horizontal",
+      "Ley 49/1960, de 21 de julio, de Propiedad Horizontal",
       "Ley 3/1991, de 10 de enero, de Competencia Desleal (publicidad de precios)",
       "RGPD (UE) 2016/679 y LOPDGDD 3/2018",
     ],

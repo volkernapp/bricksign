@@ -1,5 +1,6 @@
 import { all, ensureSchema, getDb, metaGet, one } from "@/lib/db";
 import { filesReady } from "@/lib/documents";
+import { lastRun, maybeDailyCheck, normWatchToken } from "@/lib/norm-watch";
 import { signingKeyStatus } from "@/lib/signature-engine";
 
 export const dynamic = "force-dynamic";
@@ -12,6 +13,9 @@ export async function GET() {
     await ensureSchema();
     const plans = await all<{ id: string }>(`SELECT id FROM plans`);
     const admins = await one<{ n: number }>(`SELECT COUNT(*) AS n FROM admins`);
+    // Best-effort daily normative check (scheduled in the background when the
+    // runtime exposes waitUntil; Sites has no cron triggers of its own).
+    await maybeDailyCheck();
     return Response.json(
       {
         status: "ok",
@@ -23,6 +27,10 @@ export async function GET() {
         signature: await signingKeyStatus(),
         // Object storage for uploaded PDF contracts.
         files: (await filesReady()) ? "ready" : "missing",
+        // External scheduler token for the normative watch (optional).
+        norm_watch: (await normWatchToken()) ? "ready" : "unset",
+        // Last normative check recorded in the control plane.
+        norm_watch_last_check: (await lastRun())?.finished_at ?? null,
       },
       { headers: { "Cache-Control": "no-store" } },
     );

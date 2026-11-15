@@ -47,6 +47,8 @@ export type AppEnv = {
   SIGNING_PRIVATE_KEY?: string;
   /** Comma separated emails allowed into /sadmin. */
   SUPERADMIN_EMAILS?: string;
+  /** Bearer token the external scheduler sends to /api/internal/norm-watch. */
+  NORM_WATCH_TOKEN?: string;
 };
 
 const FALLBACK_KEYS = [
@@ -56,6 +58,7 @@ const FALLBACK_KEYS = [
   "INTEGRATIONS_ENCRYPTION_KEY",
   "SIGNING_PRIVATE_KEY",
   "SUPERADMIN_EMAILS",
+  "NORM_WATCH_TOKEN",
 ] as const;
 
 let cachedEnv: AppEnv | null = null;

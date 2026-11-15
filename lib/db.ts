@@ -1,4 +1,4 @@
-import { getAppEnv, type D1Database } from "./env";
+import { getAppEnv, type D1Database, type D1Result } from "./env";
 import { CONTROL_SCHEMA, PLAN_SEEDS } from "./schema";
 
 let schemaPromise: Promise<void> | null = null;
@@ -36,8 +36,13 @@ export async function one<T = Record<string, unknown>>(
 }
 
 export async function run(sql: string, params: unknown[] = []): Promise<void> {
+  await runResult(sql, params);
+}
+
+/** Same as `run`, but returns the D1 result (meta.changes tells if a row was written). */
+export async function runResult(sql: string, params: unknown[] = []): Promise<D1Result> {
   const db = await getDb();
-  await db
+  return db
     .prepare(sql)
     .bind(...params)
     .run();

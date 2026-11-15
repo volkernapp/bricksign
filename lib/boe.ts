@@ -10,8 +10,14 @@ export interface BoeNorm {
   ambito: string;
   fecha_publicacion: string;
   fecha_publicacion_label: string;
+  /** `YYYYMMDDThhmmssZ`: when the consolidated record was last refreshed. */
+  fecha_actualizacion: string;
+  fecha_actualizacion_label: string;
+  fecha_vigencia: string;
   estado: string;
   vigente: boolean;
+  estatus_derogacion: string;
+  estatus_anulacion: string;
   url_html: string;
   url_eli: string | null;
 }
@@ -24,6 +30,9 @@ interface RawNorm {
   ambito?: { texto?: string };
   fecha_publicacion?: string;
   fecha_actualizacion?: string;
+  fecha_vigencia?: string;
+  estatus_derogacion?: string;
+  estatus_anulacion?: string;
   estado_consolidacion?: { texto?: string };
   vigencia_agotada?: string;
   url_html_consolidada?: string;
@@ -40,6 +49,22 @@ function formatBoeDate(value?: string): string {
   return date.toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" });
 }
 
+/** "20261113T084105Z" → "13 nov 2026, 08:41" (fecha de actualización del consolidado). */
+function formatBoeTimestamp(value?: string): string {
+  if (!value || value.length < 15) return "";
+  const iso = `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6, 8)}T${value.slice(9, 11)}:${value.slice(11, 13)}:${value.slice(13, 15)}Z`;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString("es-ES", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Europe/Madrid",
+  });
+}
+
 function mapNorm(raw: RawNorm): BoeNorm {
   return {
     id: raw.identificador ?? "",
@@ -49,8 +74,13 @@ function mapNorm(raw: RawNorm): BoeNorm {
     ambito: raw.ambito?.texto ?? "Estatal",
     fecha_publicacion: raw.fecha_publicacion ?? "",
     fecha_publicacion_label: formatBoeDate(raw.fecha_publicacion),
+    fecha_actualizacion: raw.fecha_actualizacion ?? "",
+    fecha_actualizacion_label: formatBoeTimestamp(raw.fecha_actualizacion),
+    fecha_vigencia: raw.fecha_vigencia ?? "",
     estado: raw.estado_consolidacion?.texto ?? "",
     vigente: raw.vigencia_agotada !== "S",
+    estatus_derogacion: raw.estatus_derogacion ?? "",
+    estatus_anulacion: raw.estatus_anulacion ?? "",
     url_html: raw.url_html_consolidada ?? "",
     url_eli: raw.url_eli ?? null,
   };
@@ -138,6 +168,20 @@ export async function normMetadata(id: string): Promise<BoeNorm | null> {
     const raw = Array.isArray(json.data) ? json.data[0] : json.data;
     return raw ? mapNorm(raw) : null;
   });
+}
+
+/**
+ * Metadata straight from the BOE, bypassing the 12 h cache. The normative watch
+ * has to see today's `fecha_actualizacion`, not yesterday's cached copy.
+ */
+export async function normMetadataUncached(id: string): Promise<BoeNorm | null> {
+  const safeId = id.replace(/[^A-Za-z0-9-]/g, "");
+  if (!safeId) return null;
+  const response = await boeGet(`/id/${safeId}/metadatos`);
+  if (!response.ok) throw new Error(`BOE API HTTP ${response.status}`);
+  const json = (await response.json()) as { data?: RawNorm[] | RawNorm };
+  const raw = Array.isArray(json.data) ? json.data[0] : json.data;
+  return raw ? mapNorm(raw) : null;
 }
 
 /** Consolidated text of a norm, converted from the BOE XML blocks to plain text. */

@@ -86,7 +86,7 @@ function propertyDescription(values: Record<string, string>): string {
     values.inmueble_anexos ? ` Se incluyen como anexos: ${esc(values.inmueble_anexos)}.` : ""
   }${
     values.inmueble_propiedad_horizontal === "Sí"
-      ? " El inmueble forma parte de un edificio sujeto al régimen de propiedad horizontal, siendo de aplicación la Ley 8/2013, de 4 de junio, de Propiedad Horizontal y los estatutos de la comunidad, que el arrendatario/adquirente declara conocer."
+      ? " El inmueble forma parte de un edificio sujeto al régimen de propiedad horizontal, siendo de aplicación la Ley 49/1960, de 21 de julio, de Propiedad Horizontal y los estatutos de la comunidad, que el arrendatario/adquirente declara conocer."
       : ""
   }`;
 }
@@ -454,7 +454,7 @@ function arrasClauses(v: Record<string, string>): string {
       "Cargas, estado y propiedad horizontal",
       `El vendedor declara que el inmueble se encuentra libre de cargas, arrendamientos y ocupantes salvo las expresamente relacionadas en el expositivo, y que las cuotas de comunidad y recibos están al corriente, aportando certificación de la administración. ${
         v.inmueble_propiedad_horizontal === "Sí"
-          ? "El inmueble está sujeto al régimen de propiedad horizontal (Ley 8/2013, de 4 de junio) y se adjuntará la nota simple registral y los estatutos comunitarios."
+          ? "El inmueble está sujeto al régimen de propiedad horizontal (Ley 49/1960, de 21 de julio) y se adjuntará la nota simple registral y los estatutos comunitarios."
           : ""
       } El comprador declara conocer el estado del inmueble y aceptarlo en la forma en que se entrega.`,
     ),
