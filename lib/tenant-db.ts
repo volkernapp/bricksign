@@ -4,6 +4,7 @@ import { getIntegrationSecrets } from "./integrations";
 export type ContractTypeId =
   | "arrendamiento_vivienda"
   | "arrendamiento_temporal"
+  | "arrendamiento_habitacion"
   | "arras"
   | "encargo_venta"
   | "documento_pdf";

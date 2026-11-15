@@ -101,6 +101,23 @@ export async function ensureSchema(): Promise<void> {
           .run();
       }
 
+      // Fifth model (arrendamiento de habitación): refresh the plan copy and
+      // enable it wherever the other generated models already are.
+      const roomVersion = await db
+        .prepare(`SELECT value FROM meta WHERE key = 'plans_room_v3'`)
+        .first<{ value: string }>();
+      if (!roomVersion) {
+        for (const plan of PLAN_SEEDS) {
+          await db
+            .prepare(`UPDATE plans SET features = ?, allowed_types = ? WHERE id = ?`)
+            .bind(plan.features, plan.allowed_types, plan.id)
+            .run();
+        }
+        await db
+          .prepare(`INSERT INTO meta (key, value) VALUES ('plans_room_v3', '1') ON CONFLICT(key) DO NOTHING`)
+          .run();
+      }
+
       // The contract signing key now comes exclusively from Sites → Secrets.
       // Older builds kept an auto-generated copy in the database: drop it.
       await db.prepare(`DELETE FROM meta WHERE key = 'signing_key'`).run();

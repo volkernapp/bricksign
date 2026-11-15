@@ -10,7 +10,7 @@ export const metadata: Metadata = {
     template: "%s · BrickSign",
   },
   description:
-    "Software legal para la industria inmobiliaria: arrendamiento de vivienda habitual, uso temporal, arras y encargo de venta, con formularios guiados, normativa del BOE y firma electrónica con evidencia criptográfica.",
+    "Software legal para la industria inmobiliaria: arrendamiento de vivienda habitual, de habitación, uso temporal, arras y encargo de venta, con formularios guiados, normativa del BOE y firma electrónica con evidencia criptográfica.",
   applicationName: "BrickSign",
   manifest: "/manifest.webmanifest",
   icons: {

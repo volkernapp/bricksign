@@ -23,9 +23,9 @@ export default async function NewContractPage() {
 
       {allowed.length < CONTRACT_TYPES.length ? (
         <div style={{ marginBottom: 16 }}>
-          <Notice tone="info" title={`Tu plan ${plan.name} incluye ${allowed.length} de 4 modelos`}>
-            Los contratos de arras y encargo de venta, junto con la firma electrónica, están incluidos en
-            Premium y Agencia.{" "}
+          <Notice tone="info" title={`Tu plan ${plan.name} incluye ${allowed.length} de ${CONTRACT_TYPES.length} modelos`}>
+            Los contratos de habitación, arras y encargo de venta, junto con la firma electrónica, están
+            incluidos en Premium y Agencia.{" "}
             <Link href="/app/plan" className="link">Ver planes</Link>
           </Notice>
         </div>

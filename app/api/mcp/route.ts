@@ -119,7 +119,7 @@ export async function POST(request: Request) {
       capabilities: { tools: { listChanged: false } },
       serverInfo: { name: "bricksign", version: "1.0.0", title: "BrickSign · contratos inmobiliarios" },
       instructions:
-        "Crea contratos inmobiliarios guiados (arrendamiento de vivienda, uso temporal, arras y encargo de venta). Consulta list_contract_types para conocer los campos obligatorios y search_legislation para verificar normativa del BOE.",
+        "Crea contratos inmobiliarios guiados (arrendamiento de vivienda, alquiler de habitación, uso temporal, arras y encargo de venta). Consulta list_contract_types para conocer los campos obligatorios y search_legislation para verificar normativa del BOE.",
     });
   }
 

@@ -91,6 +91,133 @@ function propertyDescription(values: Record<string, string>): string {
   }`;
 }
 
+function roomDescription(values: Record<string, string>): string {
+  const shared = [
+    values.zonas_compartidas ? `zonas comunes: ${esc(values.zonas_compartidas)}` : "",
+    values.banos_compartidos ? `baños: ${esc(values.banos_compartidos.toLowerCase())}` : "",
+    values.vivienda_ocupantes ? `ocupada por ${esc(values.vivienda_ocupantes)} personas` : "",
+    values.habitacion_amueblada ? esc(values.habitacion_amueblada).toLowerCase() : "",
+    values.habitacion_superficie ? `${esc(values.habitacion_superficie)} m²` : "",
+  ].filter(Boolean);
+
+  return `<strong>Una habitación</strong>${
+    values.habitacion_identificacion ? ` (${esc(values.habitacion_identificacion)})` : ""
+  } integrada en una vivienda ${esc(values.inmueble_tipo || "").toLowerCase()} situada en ${esc(
+    values.inmueble_direccion || "________________________________",
+  )}, ${esc(values.inmueble_cp || "_____")} ${esc(values.inmueble_municipio || "__________")} (${
+    values.inmueble_provincia ? esc(values.inmueble_provincia) : "__________"
+  })${shared.length ? `, de ${shared.join(", ")}` : ""}.${
+    values.habitacion_equipamiento
+      ? ` La habitación se entrega con el siguiente equipamiento: ${esc(values.habitacion_equipamiento)}.`
+      : ""
+  }${values.inmueble_refcatastral ? ` Referencia catastral de la vivienda: <strong>${esc(values.inmueble_refcatastral)}</strong>.` : ""}${
+    values.propietario_reside && values.propietario_reside.startsWith("Sí")
+      ? " El arrendador reside en la vivienda y comparte con el arrendatario las zonas comunes."
+      : " El arrendador no reside en la vivienda, que se dedica al alquiler por habitaciones."
+  }`;
+}
+
+function habitacionClauses(v: Record<string, string>): string {
+  const renta = euros(amount(v.renta_mensual));
+  const fianza = euros(amount(v.renta_mensual) * Number(v.fianza_meses || 1));
+  return [
+    clause(
+      "Primera",
+      "Objeto",
+      `El arrendador cede al arrendatario el uso de la habitación descrita en el expositivo, junto con el derecho de uso de las zonas comunes indicadas, para <strong>${textOr(
+        v.destino,
+        "vivienda habitual",
+      ).toLowerCase()}</strong>. El objeto del contrato es únicamente la habitación y el uso compartido de las zonas comunes, no la totalidad de la vivienda. La habitación se entrega en buen estado de conservación, limpia y con el equipamiento inventariado, que el arrendatario declara recibir.`,
+    ),
+    clause(
+      "Segunda",
+      "Duración y prórroga",
+      `El arrendamiento se pacta por <strong>${textOr(v.duracion_meses, "12")} meses</strong> desde el ${longDate(
+        v.fecha_inicio,
+      )}, con la siguiente previsión de continuación: <strong>${textOr(
+        v.prorroga,
+        "prórroga mensual",
+      ).toLowerCase()}</strong>. Para no renovar, cualquiera de las partes lo comunicará por escrito con un preaviso de ${textOr(
+        v.preaviso,
+        "30 días",
+      )}. Al finalizar, el arrendatario devolverá la habitación y las llaves en el mismo estado en que la recibió, salvo el deterioro por uso ordinario.`,
+    ),
+    clause(
+      "Tercera",
+      "Renta y actualización",
+      `La renta mensual es de <strong>${renta}</strong>, pagadera por mensualidades anticipadas en los ${textOr(
+        v.renta_dia_pago,
+        "primeros cinco",
+      )} días de cada mes mediante transferencia a la cuenta <strong>${textOr(
+        v.renta_iban,
+        "________________________________",
+      )}</strong>. La renta se actualizará conforme a: <strong>${textOr(
+        v.actualizacion,
+        "el índice de referencia aplicable",
+      )}</strong>, sin superar los límites legales vigentes. El impago de una mensualidad o de las cantidades asimiladas faculta al arrendador para resolver el contrato.`,
+    ),
+    clause(
+      "Cuarta",
+      "Servicios, suministros y gastos",
+      `Los servicios y suministros se ajustan a lo siguiente: <strong>${textOr(
+        v.servicios_incluidos,
+        "según lo pactado",
+      ).toLowerCase()}</strong>. Los gastos de comunidad serán <strong>${textOr(
+        v.gastos_comunidad,
+        "a cargo del arrendador",
+      ).toLowerCase()}</strong>. Limpieza: <strong>${textOr(v.limpieza, "no incluida").toLowerCase()}</strong>. El arrendatario responde del consumo extraordinario derivado de un uso anormal y del coste de los desperfectos que cause en las zonas comunes.`,
+    ),
+    clause(
+      "Quinta",
+      "Fianza y garantías",
+      `El arrendatario entrega en este acto <strong>${fianza}</strong> como fianza equivalente a ${textOr(
+        v.fianza_meses,
+        "1",
+      )} mensualidad(es) de renta, que se depositará en el organismo autonómico cuando la normativa lo exija y se restituirá a la finalización del contrato tras comprobar el estado de la habitación y el pago de los servicios.${
+        v.garantia_adicional
+          ? ` Se pacta además una garantía adicional de ${euros(amount(v.garantia_adicional))}, con la misma finalidad.`
+          : ""
+      }`,
+    ),
+    clause(
+      "Sexta",
+      "Convivencia y zonas comunes",
+      `Las partes se obligan a respetar las normas de convivencia${
+        v.normas_convivencia ? `: <em>${esc(v.normas_convivencia).replace(/\n/g, "<br/>")}</em>` : " vigentes en la vivienda"
+      }. El arrendatario usará las zonas comunes con respeto a los demás ocupantes, mantendrá la limpieza de lo que use y no perturbará el descanso. Visitas: <strong>${textOr(
+        v.visitas,
+        "con cita previa",
+      ).toLowerCase()}</strong>. El arrendatario no podrá cambiar el uso de la habitación ni instalarse en otras habitaciones o estancias no arrendadas.`,
+    ),
+    clause(
+      "Séptima",
+      "Conservación, obras y responsabilidad",
+      `El arrendador responde de las reparaciones necesarias para mantener la vivienda y la habitación en condiciones de habitabilidad; el arrendatario, de las pequeñas reparaciones por uso ordinario y de los daños causados por él o sus invitados. No se realizarán obras que modifiquen la configuración de la habitación o de las zonas comunes sin consentimiento escrito del arrendador. El arrendatario permitirá el acceso para reparaciones y visitas de mantenimiento con aviso previo.`,
+    ),
+    clause(
+      "Octava",
+      "Cesión, subarriendo y mascotas",
+      `La cesión y el subarriendo quedan <strong>${textOr(
+        v.subarriendo,
+        "prohibidos",
+      ).toLowerCase()}</strong>. Las mascotas: <strong>${textOr(
+        v.mascotas,
+        "no permitidas",
+      ).toLowerCase()}</strong>. El arrendatario no podrá alojar de forma permanente a personas distintas de las que constan en el contrato sin autorización escrita.`,
+    ),
+    clause(
+      "Novena",
+      "Resolución y extinción",
+      `Son causas de resolución la falta de pago de la renta o de la fianza, el uso distinto del pactado, los daños graves en la habitación o en las zonas comunes, las conductas que impidan la convivencia y las demás previstas en la ley. La parte que resuelva lo comunicará por escrito de forma fehaciente, con la antelación pactada, y se liquidarán las cantidades debidas.`,
+    ),
+    clause(
+      "Décima",
+      "Legislación aplicable y jurisdicción",
+      `Este contrato se rige por la Ley 29/1994, de Arrendamientos Urbanos, y supletoriamente por el Código Civil, sin perjuicio de las normas imperativas que resulten de aplicación y de la normativa autonómica de vivienda. Las partes se someten a los Juzgados y Tribunales del lugar de la vivienda, con renuncia a cualquier otro fuero.`,
+    ),
+  ].join("");
+}
+
 function viviendaClauses(v: Record<string, string>): string {
   const renta = euros(amount(v.renta_mensual));
   const fianza = euros(amount(v.renta_mensual) * Number(v.fianza_meses || 1));
@@ -468,7 +595,9 @@ export function renderContractHtml(options: RenderOptions): string {
       ? viviendaClauses(v)
       : type.id === "arrendamiento_temporal"
         ? temporalClauses(v)
-        : type.id === "arras"
+        : type.id === "arrendamiento_habitacion"
+          ? habitacionClauses(v)
+          : type.id === "arras"
           ? arrasClauses(v)
           : encargoClauses(v);
 
@@ -477,8 +606,8 @@ export function renderContractHtml(options: RenderOptions): string {
     : "";
 
   const propertyClause =
-    type.id === "encargo_venta" || type.id === "arras"
-      ? clause("Expositiva", "Inmueble", propertyDescription(v))
+    type.id === "arrendamiento_habitacion"
+      ? clause("Expositiva", "Vivienda y habitación", roomDescription(v))
       : clause("Expositiva", "Inmueble", propertyDescription(v));
 
   const parties =
@@ -490,7 +619,7 @@ export function renderContractHtml(options: RenderOptions): string {
             ? [["Segundo arrendatario/a", ["arrendatario2_nombre", "arrendatario2_nif", "", ""]] as [string, string[]]]
             : []),
         ])
-      : type.id === "arrendamiento_temporal"
+      : type.id === "arrendamiento_temporal" || type.id === "arrendamiento_habitacion"
         ? partiesBlock(v, [
             ["Arrendador/a", ["arrendador_nombre", "arrendador_nif", "arrendador_domicilio", "arrendador_email"]],
             ["Arrendatario/a", ["arrendatario_nombre", "arrendatario_nif", "arrendatario_domicilio", "arrendatario_email"]],

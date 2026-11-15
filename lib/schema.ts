@@ -214,6 +214,7 @@ export const PLAN_SEEDS: Array<Record<string, unknown>> = [
     allowed_types: JSON.stringify([
       "arrendamiento_vivienda",
       "arrendamiento_temporal",
+      "arrendamiento_habitacion",
       "arras",
       "encargo_venta",
     ]),
@@ -222,7 +223,7 @@ export const PLAN_SEEDS: Array<Record<string, unknown>> = [
       "Hasta 3 usuarios",
       "Contratos con tu marca",
       "Firma electrónica BrickSign incluida (evidencia criptográfica)",
-      "Los 4 modelos: arrendamiento, uso temporal, arras y encargo de venta",
+      "Los 5 modelos: vivienda, habitación, uso temporal, arras y encargo de venta",
       "Envío por email, verificación pública y API / MCP",
     ]),
     position: 2,
@@ -241,11 +242,13 @@ export const PLAN_SEEDS: Array<Record<string, unknown>> = [
     allowed_types: JSON.stringify([
       "arrendamiento_vivienda",
       "arrendamiento_temporal",
+      "arrendamiento_habitacion",
       "arras",
       "encargo_venta",
     ]),
     features: JSON.stringify([
       "Todo lo incluido en Premium",
+      "Los 5 modelos, incluido el arrendamiento de habitación",
       "Usuarios ilimitados",
       "Portal de marca y plantillas propias",
       "API y servidor MCP para portales inmobiliarios",

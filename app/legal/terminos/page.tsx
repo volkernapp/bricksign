@@ -24,8 +24,9 @@ export default function TerminosPage() {
         <h2>1. Objeto</h2>
         <p>
           BrickSign es una plataforma en línea para la elaboración, gestión, envío y firma electrónica de
-          contratos inmobiliarios (arrendamiento de vivienda habitual, arrendamiento de uso temporal o
-          distinto, arras y encargo de venta). Estos términos regulan el acceso y uso del servicio por parte de
+          contratos inmobiliarios (arrendamiento de vivienda habitual, arrendamiento de habitación,
+          arrendamiento de uso temporal o distinto, arras y encargo de venta). Estos términos regulan el
+          acceso y uso del servicio por parte de
           profesionales y particulares.
         </p>
 

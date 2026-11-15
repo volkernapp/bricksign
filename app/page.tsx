@@ -95,7 +95,8 @@ export default async function LandingPage() {
                 Contratos inmobiliarios impecables, <span style={{ color: "var(--teal)" }}>firmados en minutos</span>.
               </h1>
               <p className="lead" style={{ marginTop: 16, maxWidth: 560 }}>
-                Arrendamiento de vivienda habitual, uso temporal, arras y encargo de venta. Formularios guiados
+                Arrendamiento de vivienda habitual, de habitación, uso temporal, arras y encargo de venta.
+                Formularios guiados
                 según cada caso, normativa consolidada del BOE y firma electrónica con evidencia criptográfica e inmutable.
               </p>
               <div className="row" style={{ marginTop: 24, gap: 10 }}>
