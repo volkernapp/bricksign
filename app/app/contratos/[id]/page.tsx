@@ -16,6 +16,7 @@ import { mailjetConfig } from "@/lib/mailjet";
 import { getSeal, pendingSignatures } from "@/lib/signature-engine";
 import { tenantDb } from "@/lib/tenants";
 import { isUploadedContract } from "@/lib/tenant-db";
+import { getVariante } from "@/lib/variantes";
 
 export const dynamic = "force-dynamic";
 
@@ -35,6 +36,7 @@ export default async function ContractDetailPage({
 
   const { html, docHash, values, type } = await renderContract(tenant, contract);
   const isPdf = isUploadedContract(contract);
+  const variante = isPdf ? null : getVariante(values.comunidad_autonoma);
   const signatures = await db.listSignatures(contract.id);
   const signers = await pendingSignatures(tenant, contract);
   const seal = contract.immutable ? await getSeal(tenant.id, contract.id) : null;
@@ -282,6 +284,60 @@ export default async function ContractDetailPage({
               <Card title="Enviar copia" description="Email informativo con el enlace de revisión del contrato.">
                 <SendContractForm contractId={contract.id} defaultEmail={suggestedEmail} />
               </Card>
+
+              {variante ? (
+                <Card
+                  title={`Variante autonómica · ${variante.nombre}`}
+                  description="Lo que el contrato aplica de la normativa de esa comunidad."
+                >
+                  <div className="stack-sm">
+                    <div className="row-between">
+                      <span className="tiny muted">Fianza</span>
+                      <span className="small">
+                        {variante.fianza.mesesVivienda} mensualidad(es) · {variante.fianza.mesesUsoDistinto} en uso
+                        distinto
+                      </span>
+                    </div>
+                    <div className="row-between">
+                      <span className="tiny muted">Depósito</span>
+                      <span className="small" style={{ textAlign: "right" }}>
+                        {variante.deposito.obligatorio
+                          ? `${variante.deposito.organismo} · ${variante.deposito.plazo}`
+                          : "Sin depósito autonómico"}
+                      </span>
+                    </div>
+                    <div className="row-between">
+                      <span className="tiny muted">Cédula</span>
+                      <span className="small" style={{ textAlign: "right" }}>
+                        {variante.cedula.exigible ? "Exigible" : variante.cedula.documento}
+                      </span>
+                    </div>
+                    <div className="row-between">
+                      <span className="tiny muted">Preaviso</span>
+                      <span className="small">
+                        {variante.preaviso.arrendadorMeses} meses arrendador · {variante.preaviso.arrendatarioMeses}{" "}
+                        meses arrendatario
+                      </span>
+                    </div>
+                    {variante.idioma.cooficiales.length ? (
+                      <div className="row-between">
+                        <span className="tiny muted">Lenguas</span>
+                        <span className="small">
+                          castellano · {variante.idioma.cooficiales.join(" · ")}
+                        </span>
+                      </div>
+                    ) : null}
+                    {variante.zonasTensionadas.declaradas ? (
+                      <div className="row-between">
+                        <span className="tiny muted">Zona tensionada</span>
+                        <span className="small" style={{ textAlign: "right" }}>
+                          Sí · {variante.zonasTensionadas.detalle}
+                        </span>
+                      </div>
+                    ) : null}
+                  </div>
+                </Card>
+              ) : null}
 
               <Card
                 title="Expediente"

@@ -1,4 +1,5 @@
 import type { ContractTypeId } from "./tenant-db";
+import { getVariante, VARIANTES_LIST } from "./variantes";
 
 export type FieldType =
   | "text"
@@ -559,10 +560,41 @@ const EXTRA_PARTIES_SECTION: SectionDef = {
   ],
 };
 
-/** The optional section sits right after the parties, before the rest. */
+/**
+ * The territory decides the fianza, the administrative deposit, the cédula and
+ * the language rights; it comes right after the parties.
+ */
+const TERRITORIO_SECTION: SectionDef = {
+  id: "territorio",
+  title: "Comunidad autónoma y normativa aplicable",
+  description:
+    "Determina la fianza, el depósito ante la administración, la cédula de habitabilidad y el idioma del contrato.",
+  fields: [
+    {
+      name: "comunidad_autonoma",
+      label: "Comunidad autónoma del inmueble",
+      type: "select",
+      required: true,
+      options: VARIANTES_LIST.map((variante) => variante.nombre),
+    },
+    {
+      name: "cedula_habitabilidad",
+      label: "Cédula de habitabilidad",
+      type: "select",
+      required: true,
+      options: ["Sí, en vigor", "En trámite", "No dispongo", "No aplica en este territorio"],
+      help: "Se comprueba contra la normativa de la comunidad elegida.",
+    },
+  ],
+};
+
+/** Optional sections sit right after the parties, before the rest. */
 export const CONTRACT_TYPES: ContractTypeDef[] = CONTRACT_TYPES_BASE.map((type) => {
   const sections = [...type.sections];
-  if (sections.length) sections.splice(1, 0, EXTRA_PARTIES_SECTION);
+  if (sections.length) {
+    sections.splice(1, 0, TERRITORIO_SECTION);
+    sections.splice(2, 0, EXTRA_PARTIES_SECTION);
+  }
   return { ...type, sections };
 });
 
@@ -650,7 +682,18 @@ export function validateContract(type: ContractTypeDef, values: Record<string, s
     if (values.duracion_meses && Number(values.duracion_meses) < 12) {
       errors.duracion_meses = "En vivienda habitual la duración mínima pactada es de doce meses.";
     }
+    // Art. 36 LAU: una mensualidad de renta en vivienda habitual.
+    if (values.fianza_meses && values.fianza_meses !== "1") {
+      errors.fianza_meses = "La fianza legal en vivienda habitual es de una mensualidad.";
+    }
   }
+
+  // The chosen territory may require the cédula to rent or sell the home.
+  const variante = getVariante(values.comunidad_autonoma);
+  if (variante?.cedula.exigible && values.cedula_habitabilidad === "No dispongo") {
+    errors.cedula_habitabilidad = `En ${variante.nombre} la cédula de habitabilidad es obligatoria para arrendar o transmitir la vivienda.`;
+  }
+
   return { errors, values, valid: Object.keys(errors).length === 0 };
 }
 

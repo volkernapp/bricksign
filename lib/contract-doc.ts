@@ -6,6 +6,7 @@ import {
 } from "./contracts";
 import type { SignatureRow } from "./tenant-db";
 import type { TenantRow } from "./tenants";
+import { getVariante } from "./variantes";
 
 function esc(value: string | undefined | null): string {
   if (!value) return "________";
@@ -610,6 +611,33 @@ export function renderContractHtml(options: RenderOptions): string {
       ? clause("Expositiva", "Vivienda y habitación", roomDescription(v))
       : clause("Expositiva", "Inmueble", propertyDescription(v));
 
+  // Territorial regime taken from lib/variantes: fianza, deposit, cédula,
+  // preaviso and language rights of the chosen comunidad.
+  const variante = getVariante(v.comunidad_autonoma);
+  const territorioClause = variante
+    ? clause(
+        "Autonómica",
+        `Régimen aplicable en ${variante.nombre}`,
+        [
+          `Fianza legal: ${variante.fianza.mesesVivienda} mensualidad(es) de renta en vivienda habitual y ${variante.fianza.mesesUsoDistinto} en uso distinto del de vivienda.`,
+          variante.deposito.obligatorio && variante.deposito.organismo
+            ? `El arrendador depositará la fianza ante ${esc(variante.deposito.organismo)} en el plazo de ${esc(
+                variante.deposito.plazo ?? "la normativa aplicable",
+              )}.`
+            : "No existe obligación de depositar la fianza ante un organismo autonómico; queda en poder del arrendador.",
+          variante.cedula.exigible
+            ? `Cédula de habitabilidad exigible (${esc(variante.cedula.norma ?? "normativa autonómica")}); se hace constar su código y vigencia.`
+            : `La habitabilidad se acredita mediante ${esc(variante.cedula.documento)}.`,
+          `Preaviso de no renovación: ${variante.preaviso.arrendadorMeses} meses para el arrendador y ${variante.preaviso.arrendatarioMeses} meses para el arrendatario (art. 10 LAU).`,
+          variante.idioma.cooficiales.length
+            ? `Lenguas oficiales: castellano y ${variante.idioma.cooficiales.join(", ")}. Las partes pueden solicitar copia del contrato en la lengua oficial que elijan.`
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
+      )
+    : "";
+
   const parties =
     type.id === "arrendamiento_vivienda"
       ? partiesBlock(v, [
@@ -687,6 +715,7 @@ export function renderContractHtml(options: RenderOptions): string {
 
   <h2 class="doc-stipulations">Estipulaciones</h2>
   ${propertyClause}
+  ${territorioClause}
   ${body}
   ${extra}
 
