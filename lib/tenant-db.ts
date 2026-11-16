@@ -450,6 +450,39 @@ export class TenantDatabase {
     await exec.run(`DELETE FROM ${this.contractsTable} WHERE id = ?`, [id]);
   }
 
+  /** Number of contracts still assigned to one member. */
+  async countByOwner(userSub: string): Promise<number> {
+    await this.ensure();
+    const exec = await this.getExecutor();
+    const rows = await exec.all<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM ${this.contractsTable} WHERE created_by = ?`,
+      [userSub],
+    );
+    return Number(rows[0]?.n ?? 0);
+  }
+
+  /**
+   * Portfolio handover: every contract created by one member passes to
+   * another. Used when someone leaves the agency.
+   */
+  async reassignOwner(
+    fromSub: string,
+    toSub: string,
+    toName: string | null,
+  ): Promise<number> {
+    await this.ensure();
+    const exec = await this.getExecutor();
+    const rows = await exec.all<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM ${this.contractsTable} WHERE created_by = ?`,
+      [fromSub],
+    );
+    await exec.run(
+      `UPDATE ${this.contractsTable} SET created_by = ?, created_by_name = ?, updated_at = ? WHERE created_by = ?`,
+      [toSub, toName, new Date().toISOString(), fromSub],
+    );
+    return Number(rows[0]?.n ?? 0);
+  }
+
   async addSignature(row: Omit<SignatureRow, "prev_hash" | "hash">): Promise<{ prev_hash: string | null; hash: string }> {
     await this.ensure();
     const exec = await this.getExecutor();
@@ -565,7 +598,7 @@ export class TenantDatabase {
     );
   }
 
-  async stats(): Promise<{ total: number; signed: number; draft: number; month: number }> {
+  async stats(ownerSub?: string): Promise<{ total: number; signed: number; draft: number; month: number }> {
     await this.ensure();
     const exec = await this.getExecutor();
     const rows = await exec.all<{ total: number; signed: number; draft: number; month: number }>(
@@ -574,8 +607,8 @@ export class TenantDatabase {
          SUM(CASE WHEN status = 'signed' THEN 1 ELSE 0 END) AS signed,
          SUM(CASE WHEN status = 'draft' THEN 1 ELSE 0 END) AS draft,
          SUM(CASE WHEN substr(created_at, 1, 7) = ? THEN 1 ELSE 0 END) AS month
-       FROM ${this.contractsTable}`,
-      [new Date().toISOString().slice(0, 7)],
+       FROM ${this.contractsTable}${ownerSub ? " WHERE created_by = ?" : ""}`,
+      ownerSub ? [new Date().toISOString().slice(0, 7), ownerSub] : [new Date().toISOString().slice(0, 7)],
     );
     const row = rows[0];
     return {

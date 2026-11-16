@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { PrintButton } from "@/components/print-button";
+import { canAccessContract } from "@/lib/access";
 import { requireTenantContext } from "@/lib/auth";
 import { renderContract } from "@/lib/contract-service";
 import { tenantDb } from "@/lib/tenants";
@@ -11,10 +12,12 @@ export const dynamic = "force-dynamic";
 
 export default async function ContractDocumentPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { tenant } = await requireTenantContext();
+  const context = await requireTenantContext();
+  const { tenant } = context;
   const db = tenantDb(tenant);
   const contract = await db.get(id);
   if (!contract) notFound();
+  if (!canAccessContract(context, contract)) notFound();
   // Uploaded PDFs open as the original file: the viewer prints and downloads.
   if (isUploadedContract(contract)) redirect(`/app/contratos/${contract.id}/archivo`);
   const { html, docHash } = await renderContract(tenant, contract);

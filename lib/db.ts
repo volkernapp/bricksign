@@ -123,6 +123,31 @@ export async function ensureSchema(): Promise<void> {
           .run();
       }
 
+      // Offices and portfolio scope arrived after the first workspaces: add the
+      // columns once, defaulting every member to the whole portfolio.
+      const membershipColumns = await db
+        .prepare(`PRAGMA table_info(memberships)`)
+        .all<{ name: string }>();
+      const hasMemberColumn = (name: string) =>
+        membershipColumns.results.some((column) => column.name === name);
+      if (!hasMemberColumn("office_id")) {
+        await db.prepare(`ALTER TABLE memberships ADD COLUMN office_id TEXT`).run();
+      }
+      if (!hasMemberColumn("scope")) {
+        await db
+          .prepare(`ALTER TABLE memberships ADD COLUMN scope TEXT NOT NULL DEFAULT 'all'`)
+          .run();
+      }
+      const inviteColumns = await db.prepare(`PRAGMA table_info(invites)`).all<{ name: string }>();
+      const hasInviteColumn = (name: string) =>
+        inviteColumns.results.some((column) => column.name === name);
+      if (!hasInviteColumn("office_id")) {
+        await db.prepare(`ALTER TABLE invites ADD COLUMN office_id TEXT`).run();
+      }
+      if (!hasInviteColumn("scope")) {
+        await db.prepare(`ALTER TABLE invites ADD COLUMN scope TEXT NOT NULL DEFAULT 'all'`).run();
+      }
+
       // The contract signing key now comes exclusively from Sites → Secrets.
       // Older builds kept an auto-generated copy in the database: drop it.
       await db.prepare(`DELETE FROM meta WHERE key = 'signing_key'`).run();

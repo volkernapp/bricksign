@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { Card, Kpi, Notice, PageHeader, StatusBadge, formatDate } from "@/components/ui";
+import { filterPortfolio, portfolioScope } from "@/lib/access";
 import { requireTenantContext } from "@/lib/auth";
 import { CONTRACT_TYPES } from "@/lib/contracts";
 import { planAllowedTypes } from "@/lib/plans";
@@ -12,10 +13,14 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Panel" };
 
 export default async function DashboardPage() {
-  const { tenant, plan, user, membership } = await requireTenantContext();
+  const context = await requireTenantContext();
+  const { tenant, plan, user, membership } = context;
   const db = tenantDb(tenant);
-  const stats = await db.stats().catch(() => ({ total: 0, signed: 0, draft: 0, month: 0 }));
-  const contracts = await db.list(6).catch(() => []);
+  const scopedToOwn = portfolioScope(context) === "own";
+  const stats = await db
+    .stats(scopedToOwn ? user.sub : undefined)
+    .catch(() => ({ total: 0, signed: 0, draft: 0, month: 0 }));
+  const contracts = filterPortfolio(context, await db.list(6).catch(() => []));
   const members = await membershipsForTenant(tenant.id);
   const allowed = planAllowedTypes(plan);
   const limit = plan.max_contracts_month;

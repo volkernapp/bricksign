@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { audit } from "@/lib/audit";
+import { canAccessContract } from "@/lib/access";
 import { requireTenantContext } from "@/lib/auth";
 import { counterpartyName, primaryEmail, renderContract } from "@/lib/contract-service";
 import { getAppOrigin } from "@/lib/env";
@@ -14,10 +15,12 @@ import { tenantDb } from "@/lib/tenants";
 
 export async function sendContractAction(formData: FormData) {
   const contractId = String(formData.get("contractId") ?? "");
-  const { tenant, user } = await requireTenantContext();
+  const context = await requireTenantContext();
+  const { tenant, user } = context;
   const db = tenantDb(tenant);
   const contract = await db.get(contractId);
   if (!contract) redirect("/app/contratos?error=notfound");
+  if (!canAccessContract(context, contract)) redirect("/app/contratos?error=notfound");
 
   const { values } = await renderContract(tenant, contract);
   const to = String(formData.get("to") ?? "").trim() || primaryEmail(values) || "";
@@ -60,12 +63,14 @@ export async function sendContractAction(formData: FormData) {
 /** Sends the contract to every party with its own link and one-time code. */
 export async function sendToSignatureAction(formData: FormData) {
   const contractId = String(formData.get("contractId") ?? "");
-  const { tenant, plan } = await requireTenantContext();
+  const context = await requireTenantContext();
+  const { tenant, plan } = context;
   const back = `/app/contratos/${contractId}`;
   if (!checkSignatureAllowed(plan).ok) redirect(`${back}?error=plan_firma`);
 
   const contract = await tenantDb(tenant).get(contractId);
   if (!contract) redirect("/app/contratos?error=notfound");
+  if (!canAccessContract(context, contract)) redirect("/app/contratos?error=notfound");
   if (contract.immutable || contract.status === "signed") redirect(`${back}?error=inmutable`);
 
   // The engine explains every refusal (missing mail provider, missing signing
@@ -85,10 +90,12 @@ export async function sendToSignatureAction(formData: FormData) {
 
 export async function cancelContractAction(formData: FormData) {
   const contractId = String(formData.get("contractId") ?? "");
-  const { tenant, user } = await requireTenantContext();
+  const context = await requireTenantContext();
+  const { tenant, user } = context;
   const db = tenantDb(tenant);
   const contract = await db.get(contractId);
   if (!contract) redirect("/app/contratos?error=notfound");
+  if (!canAccessContract(context, contract)) redirect("/app/contratos?error=notfound");
   if (contract.immutable) redirect(`/app/contratos/${contractId}?error=inmutable`);
   await db.cancel(contractId);
   await db.clearPendingRequests(contractId);

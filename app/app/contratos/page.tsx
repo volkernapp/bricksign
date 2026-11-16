@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { Card, EmptyState, PageHeader, StatusBadge, formatDateTime } from "@/components/ui";
+import { filterPortfolio, portfolioScope } from "@/lib/access";
 import { requireTenantContext } from "@/lib/auth";
 import { getContractType } from "@/lib/contracts";
 import { tenantDb } from "@/lib/tenants";
@@ -14,9 +15,12 @@ export default async function ContractsPage({
   searchParams: Promise<{ estado?: string }>;
 }) {
   const params = await searchParams;
-  const { tenant } = await requireTenantContext();
+  const context = await requireTenantContext();
+  const { tenant } = context;
   const db = tenantDb(tenant);
-  const contracts = await db.list(200).catch(() => []);
+  // Scoped agents only see their own portfolio.
+  const contracts = filterPortfolio(context, await db.list(200).catch(() => []));
+  const scoped = portfolioScope(context) === "own";
   const filtered = params.estado
     ? contracts.filter((contract) => contract.status === params.estado)
     : contracts;
@@ -38,7 +42,11 @@ export default async function ContractsPage({
       <PageHeader
         eyebrow="Expediente"
         title="Contratos"
-        description="Todos los contratos de tu espacio de trabajo. Los firmados son inmutables y conservan su evidencia."
+        description={
+          scoped
+            ? "Tu cartera: los contratos que has creado. Un administrador puede ampliar tu acceso al espacio completo."
+            : "Todos los contratos de tu espacio de trabajo. Los firmados son inmutables y conservan su evidencia."
+        }
         action={
           <div className="row" style={{ gap: 8 }}>
             <Link href="/app/contratos/subir" className="btn btn-ghost">Subir PDF</Link>

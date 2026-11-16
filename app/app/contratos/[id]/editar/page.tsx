@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { ContractWizard } from "@/components/contract-wizard";
 import { Notice, PageHeader } from "@/components/ui";
+import { canAccessContract } from "@/lib/access";
 import { requireTenantContext } from "@/lib/auth";
 import { getContractType } from "@/lib/contracts";
 import { tenantDb } from "@/lib/tenants";
@@ -11,10 +12,12 @@ export const dynamic = "force-dynamic";
 
 export default async function EditContractPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { tenant, plan } = await requireTenantContext();
+  const context = await requireTenantContext();
+  const { tenant, plan } = context;
   const db = tenantDb(tenant);
   const contract = await db.get(id);
   if (!contract) notFound();
+  if (!canAccessContract(context, contract)) notFound();
   if (contract.immutable || contract.status === "signed") redirect(`/app/contratos/${id}?error=inmutable`);
   const type = getContractType(contract.type);
   if (!type) notFound();

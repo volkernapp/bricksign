@@ -30,6 +30,8 @@ export interface TenantRow {
   updated_at: string;
 }
 
+export type PortfolioScope = "all" | "own";
+
 export interface MembershipRow {
   id: string;
   tenant_id: string;
@@ -37,6 +39,18 @@ export interface MembershipRow {
   role: "owner" | "admin" | "agent";
   name: string | null;
   email: string | null;
+  /** Sede a la que pertenece el usuario, si la agencia tiene varias. */
+  office_id: string | null;
+  /** "all" ve toda la cartera del espacio; "own" solo sus contratos. */
+  scope: PortfolioScope;
+  created_at: string;
+}
+
+export interface OfficeRow {
+  id: string;
+  tenant_id: string;
+  name: string;
+  address: string | null;
   created_at: string;
 }
 
@@ -200,12 +214,65 @@ export async function addMember(
   role: "owner" | "admin" | "agent",
   name?: string | null,
   email?: string | null,
+  officeId?: string | null,
+  scope: PortfolioScope = "all",
 ): Promise<void> {
   await run(
-    `INSERT INTO memberships (id, tenant_id, user_sub, role, name, email, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(tenant_id, user_sub) DO UPDATE SET role = excluded.role`,
-    [newId("mem"), tenantId, userSub, role, name ?? null, email ?? null, new Date().toISOString()],
+    `INSERT INTO memberships (id, tenant_id, user_sub, role, name, email, office_id, scope, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(tenant_id, user_sub) DO UPDATE SET role = excluded.role, office_id = excluded.office_id, scope = excluded.scope`,
+    [
+      newId("mem"),
+      tenantId,
+      userSub,
+      role,
+      name ?? null,
+      email ?? null,
+      officeId ?? null,
+      scope,
+      new Date().toISOString(),
+    ],
+  );
+}
+
+/** Offices of one workspace (multi-sede). */
+export async function listOffices(tenantId: string): Promise<OfficeRow[]> {
+  await ensureSchema();
+  return all<OfficeRow>(`SELECT * FROM offices WHERE tenant_id = ? ORDER BY name ASC`, [tenantId]);
+}
+
+export async function createOffice(
+  tenantId: string,
+  name: string,
+  address: string | null,
+): Promise<OfficeRow> {
+  await ensureSchema();
+  const row: OfficeRow = {
+    id: newId("off"),
+    tenant_id: tenantId,
+    name,
+    address,
+    created_at: new Date().toISOString(),
+  };
+  await run(`INSERT INTO offices (id, tenant_id, name, address, created_at) VALUES (?, ?, ?, ?, ?)`, [
+    row.id,
+    row.tenant_id,
+    row.name,
+    row.address,
+    row.created_at,
+  ]);
+  return row;
+}
+
+/** Assigns a member to an office and decides whether they see everything. */
+export async function updateMemberAccess(
+  tenantId: string,
+  userSub: string,
+  access: { officeId: string | null; scope: PortfolioScope },
+): Promise<void> {
+  await run(
+    `UPDATE memberships SET office_id = ?, scope = ? WHERE tenant_id = ? AND user_sub = ? AND role <> 'owner'`,
+    [access.officeId, access.scope, tenantId, userSub],
   );
 }
 

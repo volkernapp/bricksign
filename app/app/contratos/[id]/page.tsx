@@ -10,6 +10,7 @@ import {
   StatusBadge,
   formatDateTime,
 } from "@/components/ui";
+import { canAccessContract } from "@/lib/access";
 import { requireTenantContext } from "@/lib/auth";
 import { primaryEmail, renderContract, getNormAviso, formatNormAvisoBlocks } from "@/lib/contract-service";
 import { mailjetConfig } from "@/lib/mailjet";
@@ -29,10 +30,13 @@ export default async function ContractDetailPage({
 }) {
   const { id } = await params;
   const query = await searchParams;
-  const { tenant, plan } = await requireTenantContext();
+  const context = await requireTenantContext();
+  const { tenant, plan } = context;
   const db = tenantDb(tenant);
   const contract = await db.get(id);
   if (!contract) notFound();
+  // An agent with their own portfolio cannot open someone else's contract.
+  if (!canAccessContract(context, contract)) notFound();
 
   const { html, docHash, values, type } = await renderContract(tenant, contract);
   const isPdf = isUploadedContract(contract);

@@ -58,6 +58,15 @@ CREATE TABLE IF NOT EXISTS tenants (
 );
 CREATE INDEX IF NOT EXISTS idx_tenants_owner ON tenants(owner_sub);
 
+CREATE TABLE IF NOT EXISTS offices (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  address TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_offices_tenant ON offices(tenant_id);
+
 CREATE TABLE IF NOT EXISTS memberships (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL,
@@ -65,6 +74,8 @@ CREATE TABLE IF NOT EXISTS memberships (
   role TEXT NOT NULL DEFAULT 'agent',
   name TEXT,
   email TEXT,
+  office_id TEXT,
+  scope TEXT NOT NULL DEFAULT 'all',
   created_at TEXT NOT NULL,
   UNIQUE(tenant_id, user_sub)
 );
@@ -83,6 +94,8 @@ CREATE TABLE IF NOT EXISTS invites (
   tenant_id TEXT NOT NULL,
   email TEXT,
   role TEXT NOT NULL DEFAULT 'agent',
+  office_id TEXT,
+  scope TEXT NOT NULL DEFAULT 'all',
   created_by TEXT,
   created_at TEXT NOT NULL,
   accepted_at TEXT,

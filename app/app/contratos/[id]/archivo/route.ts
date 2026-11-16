@@ -1,3 +1,4 @@
+import { canAccessContract } from "@/lib/access";
 import { getSessionUser, getTenantContext } from "@/lib/auth";
 import { readDocument, safeFileName } from "@/lib/documents";
 import { tenantDb } from "@/lib/tenants";
@@ -14,6 +15,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const { id } = await params;
   const contract = await tenantDb(context.tenant).get(id);
   if (!contract?.file_key) return new Response("No encontrado", { status: 404 });
+  if (!canAccessContract(context, contract)) return new Response("No encontrado", { status: 404 });
 
   const bytes = await readDocument(contract.file_key);
   if (!bytes) return new Response("No encontrado", { status: 404 });
