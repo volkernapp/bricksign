@@ -4,8 +4,9 @@ import { SubmitButton } from "@/components/submit-button";
 import { Badge, Card, Notice, PageHeader } from "@/components/ui";
 import { requireTenantContext } from "@/lib/auth";
 import { encryptionKeySource } from "@/lib/integrations";
+import { listRetentionLog, RETENTION_TYPES, retentionPolicies } from "@/lib/retention";
 
-import { updateTenantProfileAction } from "./actions";
+import { runRetentionAction, saveRetentionAction, updateTenantProfileAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Ajustes" };
@@ -13,11 +14,19 @@ export const metadata = { title: "Ajustes" };
 export default async function AjustesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ ok?: string; error?: string }>;
+  searchParams: Promise<{
+    ok?: string;
+    error?: string;
+    borrados?: string;
+    conservados?: string;
+    simulado?: string;
+  }>;
 }) {
   const params = await searchParams;
   const { tenant, plan } = await requireTenantContext();
   const keySource = await encryptionKeySource();
+  const policies = await retentionPolicies(tenant.id);
+  const retentionLog = await listRetentionLog(tenant.id, 10);
 
   return (
     <>
@@ -28,7 +37,18 @@ export default async function AjustesPage({
         action={<Badge tone="ok">Aislamiento propio</Badge>}
       />
 
-      {params.ok ? (
+      {params.ok === "retencion_ejecutada" ? (
+        <div style={{ marginBottom: 16 }}>
+          <Notice tone="ok">
+            {params.simulado === "1" ? "Simulación completada" : "Retención ejecutada"}: {params.borrados ?? 0}{" "}
+            expediente(s) borrado(s), {params.conservados ?? 0} conservado(s). El borrado queda registrado.
+          </Notice>
+        </div>
+      ) : params.ok === "retencion" ? (
+        <div style={{ marginBottom: 16 }}>
+          <Notice tone="ok">Política de conservación guardada.</Notice>
+        </div>
+      ) : params.ok ? (
         <div style={{ marginBottom: 16 }}>
           <Notice tone="ok">Datos guardados. Los contratos nuevos usarán esta información.</Notice>
         </div>
@@ -130,6 +150,52 @@ export default async function AjustesPage({
               {" · "}
               <Link href="/legal/terminos" target="_blank" rel="noopener noreferrer" className="link">Términos de uso</Link>
             </p>
+          </Card>
+
+          <Card
+            title="Conservación de documentos"
+            description="Años que se guarda cada tipo de expediente. Al cumplirse se borran documento, firmas y enlaces, y queda constancia de lo borrado."
+          >
+            <form action={saveRetentionAction} className="stack-sm">
+              {RETENTION_TYPES.map((type) => (
+                <div key={type.id} className="row-between">
+                  <label className="small" htmlFor={`years_${type.id}`}>{type.label}</label>
+                  <input
+                    id={`years_${type.id}`}
+                    name={`years_${type.id}`}
+                    type="number"
+                    min={1}
+                    max={30}
+                    defaultValue={policies[type.id]}
+                    className="input"
+                    style={{ width: 90 }}
+                  />
+                </div>
+              ))}
+              <SubmitButton className="btn btn-ghost btn-block" pendingLabel="Guardando…">
+                Guardar política
+              </SubmitButton>
+            </form>
+            <hr className="divider" />
+            <form action={runRetentionAction} className="stack-sm">
+              <label className="checkbox-row">
+                <input type="checkbox" name="dryRun" />
+                <span className="small">Simular sin borrar nada</span>
+              </label>
+              <SubmitButton className="btn btn-accent btn-block" pendingLabel="Ejecutando…">
+                Ejecutar retención ahora
+              </SubmitButton>
+            </form>
+            {retentionLog.length ? (
+              <div className="stack-sm" style={{ marginTop: 10 }}>
+                <p className="tiny muted">Últimos borrados</p>
+                {retentionLog.map((row) => (
+                  <p key={row.id} className="tiny muted">
+                    {row.deleted_at.slice(0, 10)} · {row.title ?? row.contract_id} · {row.years} años
+                  </p>
+                ))}
+              </div>
+            ) : null}
           </Card>
         </div>
       </div>

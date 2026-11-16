@@ -219,6 +219,26 @@ CREATE TABLE IF NOT EXISTS norm_runs (
 CREATE INDEX IF NOT EXISTS idx_norm_runs_started ON norm_runs(started_at DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_norm_runs_one_running ON norm_runs(status) WHERE status = 'running';
 
+CREATE TABLE IF NOT EXISTS retention_policies (
+  tenant_id TEXT NOT NULL,
+  type TEXT NOT NULL,
+  years INTEGER NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (tenant_id, type)
+);
+
+CREATE TABLE IF NOT EXISTS retention_log (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  contract_id TEXT NOT NULL,
+  type TEXT NOT NULL,
+  title TEXT,
+  years INTEGER NOT NULL,
+  reason TEXT NOT NULL,
+  deleted_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_retention_log_tenant ON retention_log(tenant_id, deleted_at DESC);
+
 CREATE TABLE IF NOT EXISTS norm_changes (
   id TEXT PRIMARY KEY,
   norm_id TEXT NOT NULL,

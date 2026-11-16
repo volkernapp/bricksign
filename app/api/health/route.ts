@@ -1,6 +1,7 @@
 import { all, ensureSchema, getDb, metaGet, one } from "@/lib/db";
 import { filesReady } from "@/lib/documents";
 import { lastRun, maybeDailyCheck, normWatchToken } from "@/lib/norm-watch";
+import { maybeDailyRetention } from "@/lib/retention";
 import { signingKeyStatus } from "@/lib/signature-engine";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +17,9 @@ export async function GET() {
     // Best-effort daily normative check (scheduled in the background when the
     // runtime exposes waitUntil; Sites has no cron triggers of its own).
     await maybeDailyCheck();
+    // Scheduled conservation policy: deletes expired expedientes once a day and
+    // leaves a record in retention_log for every deletion.
+    await maybeDailyRetention();
     return Response.json(
       {
         status: "ok",
@@ -31,6 +35,8 @@ export async function GET() {
         norm_watch: (await normWatchToken()) ? "ready" : "unset",
         // Last normative check recorded in the control plane.
         norm_watch_last_check: (await lastRun())?.finished_at ?? null,
+        // Last conservation pass over the workspaces.
+        retention_last_run: await metaGet("retention_last_run"),
       },
       { headers: { "Cache-Control": "no-store" } },
     );

@@ -283,6 +283,15 @@ export default async function ContractDetailPage({
                 <SendContractForm contractId={contract.id} defaultEmail={suggestedEmail} />
               </Card>
 
+              <Card
+                title="Expediente"
+                description="Documento, firmas, justificante, auditoría y acuses de correo en un único ZIP."
+              >
+                <a href={`/app/contratos/${contract.id}/expediente`} className="btn btn-ghost btn-block">
+                  Descargar expediente (ZIP)
+                </a>
+              </Card>
+
               <Card title="Edición">
                 <div className="stack-sm">
                   {isPdf ? (

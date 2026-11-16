@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { audit } from "@/lib/audit";
 import { requireTenantContext } from "@/lib/auth";
+import { RETENTION_TYPES, runRetention, saveRetentionPolicies } from "@/lib/retention";
 import { updateTenant } from "@/lib/tenants";
 
 function clean(value: FormDataEntryValue | null): string | null {
@@ -39,4 +40,37 @@ export async function updateTenantProfileAction(formData: FormData) {
   });
   revalidatePath("/app/ajustes");
   redirect("/app/ajustes?ok=1");
+}
+
+/** Saves how many years each kind of document is kept. */
+export async function saveRetentionAction(formData: FormData) {
+  const { tenant, user, membership } = await requireTenantContext();
+  if (membership.role === "agent") redirect("/app/ajustes?error=permiso");
+
+  const input: Record<string, unknown> = {};
+  for (const type of RETENTION_TYPES) input[type.id] = formData.get(`years_${type.id}`);
+  const policies = await saveRetentionPolicies(tenant.id, input);
+  await audit({
+    tenantId: tenant.id,
+    actorSub: user.sub,
+    action: "retention.policy_updated",
+    entity: "account",
+    entityId: tenant.id,
+    meta: policies,
+  });
+  revalidatePath("/app/ajustes");
+  redirect("/app/ajustes?ok=retencion");
+}
+
+/** Runs the conservation policy now, optionally as a dry run. */
+export async function runRetentionAction(formData: FormData) {
+  const { tenant, user, membership } = await requireTenantContext();
+  if (membership.role === "agent") redirect("/app/ajustes?error=permiso");
+
+  const dryRun = formData.get("dryRun") === "on";
+  const result = await runRetention(tenant, { actorSub: user.sub, dryRun });
+  revalidatePath("/app/ajustes");
+  redirect(
+    `/app/ajustes?ok=retencion_ejecutada&borrados=${result.deleted}&conservados=${result.kept}${dryRun ? "&simulado=1" : ""}`,
+  );
 }

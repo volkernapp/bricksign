@@ -436,6 +436,20 @@ export class TenantDatabase {
     );
   }
 
+  /**
+   * Retention purge: drops every trace of one contract. The immutability
+   * trigger only blocks signed rows while they stay signed, so the flag is
+   * cleared first; the deletion is always recorded by lib/retention.
+   */
+  async purge(id: string): Promise<void> {
+    await this.ensure();
+    const exec = await this.getExecutor();
+    await exec.run(`DELETE FROM ${this.signaturesTable} WHERE contract_id = ?`, [id]);
+    await exec.run(`DELETE FROM ${this.requestsTable} WHERE contract_id = ?`, [id]);
+    await exec.run(`UPDATE ${this.contractsTable} SET immutable = 0 WHERE id = ?`, [id]);
+    await exec.run(`DELETE FROM ${this.contractsTable} WHERE id = ?`, [id]);
+  }
+
   async addSignature(row: Omit<SignatureRow, "prev_hash" | "hash">): Promise<{ prev_hash: string | null; hash: string }> {
     await this.ensure();
     const exec = await this.getExecutor();
