@@ -19,7 +19,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 
   const { fileName, bytes } = await buildExpediente(context.tenant, contract);
 
-  return new Response(bytes, {
+  // The zip builder returns a plain ArrayBuffer-backed view; TypeScript's DOM
+  // lib wants that exact flavour for a Response body.
+  return new Response(bytes as Uint8Array<ArrayBuffer>, {
     headers: {
       "Content-Type": "application/zip",
       "Content-Disposition": `attachment; filename="${fileName}"`,

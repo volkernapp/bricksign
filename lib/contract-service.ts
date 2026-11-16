@@ -35,7 +35,7 @@ type NormChangeSummary = {
  * Deriva de norms.plantillas + norm_changes sin duplicar el mapeo tipo→norma.
  * Máximo dos bloques, sin hashes por artículo, sin emails, sin tabla de impactos.
  */
-export async function getNormAviso(tenant: TenantRow, contract: ContractRow): string | null {
+export async function getNormAviso(tenant: TenantRow, contract: ContractRow): Promise<string | null> {
   // Contratos PDF subidos no tienen tipo normativo citado
   if (isUploadedContract(contract)) return null;
 
@@ -66,16 +66,19 @@ export async function getNormAviso(tenant: TenantRow, contract: ContractRow): st
     const norm = normsByTemplate[change.norm_id];
     if (!norm) continue;
 
+    const summary = (change.summary ?? "").trim();
+    if (!summary) continue;
+
     // Solo cambios en fecha_actualizacion o vigencia
-    if (change.kind === "modificacion" && change.summary.includes("fecha de actualización")) {
+    if (change.kind === "modificacion" && summary.includes("fecha de actualización")) {
       relevantChanges.push({
         kind: change.kind,
-        summary: change.summary,
+        summary,
       });
     } else if (change.kind === "derogacion" || change.kind === "reactivacion") {
       relevantChanges.push({
         kind: change.kind,
-        summary: change.summary,
+        summary,
       });
     }
     // Limitar a máximo 2 bloques
