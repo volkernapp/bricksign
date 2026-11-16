@@ -198,6 +198,22 @@ export default async function FirmarPage({
         </form>
       )}
 
+      {!expired && !pendingBefore ? (
+        <div className="card" style={{ marginTop: 16 }}>
+          <p className="card-title" style={{ marginBottom: 6 }}>¿Tienes certificado FNMT o DNIe?</p>
+          <p className="small muted" style={{ marginBottom: 10 }}>
+            Puedes firmar con tu certificado mediante AutoFirma, sin usar el código por email. La clave privada
+            no sale de tu equipo.
+          </p>
+          <Link
+            href={`/firmar/${tenant.id}/${token}/certificado`}
+            className="btn btn-ghost btn-sm"
+          >
+            Firmar con mi certificado
+          </Link>
+        </div>
+      ) : null}
+
       {isPdf ? (
         <div className="card" style={{ marginTop: 16 }}>
           <p className="card-title" style={{ marginBottom: 10 }}>Documento a firmar</p>

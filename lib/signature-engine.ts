@@ -1,4 +1,5 @@
 import { audit } from "./audit";
+import { verifyCadesSignature } from "./cades";
 import { newId, nowIso, one, run } from "./db";
 import { documentSignatureNames } from "./contract-doc";
 import { getContractType } from "./contracts";
@@ -554,6 +555,263 @@ export async function signAsParty(input: SignRequestInput): Promise<SignResult> 
     entity: "contract",
     entityId: contract.id,
     meta: { signer: request.signer_name, doc_hash: docHash, kid: signed.key.kid },
+  });
+
+  return { ok: true };
+}
+
+/* ------------------------------------------------------------------------ *
+ * Firma con el certificado del firmante (FNMT, DNIe u otro X.509)           *
+ *                                                                          *
+ * El firmante firma la carga canónica con AutoFirma (CAdES detached) y      *
+ * sube el .sig. El servidor verifica la huella, la firma y el certificado,   *
+ * y guarda el titular y el NIF junto a la evidencia. La cadena de confianza  *
+ * (raíces FNMT/DNIe) no se valida aquí: se muestra el emisor tal cual.      *
+ * ------------------------------------------------------------------------ */
+
+export interface CertificatePreparation {
+  ok: boolean;
+  error?: string;
+  contractId?: string;
+  contractTitle?: string;
+  signerName?: string;
+  signerDoc?: string | null;
+  payload?: string;
+  payloadHash?: string;
+  docHash?: string;
+}
+
+function certificatePayloadFields(input: {
+  tenantId: string;
+  contractId: string;
+  docHash: string;
+  signerName: string;
+  signerEmail: string;
+  signerDoc: string | null;
+  role: string;
+  prevChain: string;
+  partyKind: string;
+}): string {
+  return canonicalize({
+    alg: "CAdES",
+    contract_id: input.contractId,
+    doc_hash: input.docHash,
+    signer_name: input.signerName,
+    signer_email: input.signerEmail,
+    signer_doc: input.signerDoc ?? "",
+    role: input.role,
+    party_kind: input.partyKind,
+    method: "certificate",
+    prev_chain: input.prevChain,
+    workspace: input.tenantId,
+  });
+}
+
+/** Normaliza NIF/NIE para compararlo con el `serialNumber` del certificado. */
+function normalizeDoc(value: string | null | undefined): string {
+  return (value ?? "").replace(/[^0-9A-Za-z]/g, "").toUpperCase();
+}
+
+/**
+ * Carga una solicitud pendiente y devuelve la carga exacta que el firmante debe
+ * firmar con su certificado. Read-only: no marca nada como firmado.
+ */
+export async function prepareCertificateSigning(
+  tenantId: string,
+  token: string,
+): Promise<CertificatePreparation> {
+  const tenant = await getTenant(tenantId);
+  if (!tenant) return { ok: false, error: "Enlace de firma no válido." };
+  const db = tenantDb(tenant);
+  const request = await db.getSignatureRequestByToken(await sha256Hex(token));
+  if (!request) return { ok: false, error: "Enlace de firma no válido o ya utilizado." };
+  if (request.status === "signed") return { ok: false, error: "Este documento ya está firmado por ti." };
+  if (request.status !== "pending") {
+    return { ok: false, error: "Esta solicitud de firma ya no está activa. Pide un enlace nuevo." };
+  }
+  if (Date.parse(request.expires_at) < Date.now()) {
+    return { ok: false, error: "El enlace ha caducado. Pide uno nuevo." };
+  }
+
+  const contract = await db.get(request.contract_id);
+  if (!contract) return { ok: false, error: "Contrato no encontrado." };
+  if (contract.immutable) return { ok: false, error: "Este contrato ya está cerrado." };
+
+  const queue = await db.listSignatureRequests(contract.id);
+  const blocking = queue.find(
+    (item) => item.status === "pending" && Number(item.signing_order ?? 1) < Number(request.signing_order ?? 1),
+  );
+  if (blocking) {
+    return {
+      ok: false,
+      error: `Firma en orden: antes debe firmar ${blocking.signer_name}. Tu enlace sigue siendo válido.`,
+    };
+  }
+
+  const { docHash } = await baseDocument(tenant, contract);
+  if (contract.doc_hash && contract.doc_hash !== docHash) {
+    return {
+      ok: false,
+      error: "El documento ha cambiado desde que se envió a firma. Pide al responsable que lo reenvíe.",
+    };
+  }
+
+  const existing = await db.listSignatures(contract.id);
+  const payload = certificatePayloadFields({
+    tenantId: tenant.id,
+    contractId: contract.id,
+    docHash,
+    signerName: request.signer_name,
+    signerEmail: request.signer_email,
+    signerDoc: request.signer_doc,
+    role: request.role,
+    prevChain: existing.at(-1)?.hash ?? "genesis",
+    partyKind: request.party_kind ?? "signer",
+  });
+
+  return {
+    ok: true,
+    contractId: contract.id,
+    contractTitle: contract.title,
+    signerName: request.signer_name,
+    signerDoc: request.signer_doc,
+    payload,
+    payloadHash: await sha256Hex(payload),
+    docHash,
+  };
+}
+
+export interface CertificateSignInput {
+  tenantId: string;
+  token: string;
+  payloadHash: string;
+  signatureBase64: string;
+  consent: boolean;
+  ip: string;
+  userAgent: string;
+}
+
+/** Valida la firma CAdES del firmante y la registra en el expediente. */
+export async function signAsPartyWithCertificate(
+  input: CertificateSignInput,
+): Promise<SignResult> {
+  if (!input.consent) return { ok: false, error: "Debes aceptar la firma del documento." };
+
+  const prepared = await prepareCertificateSigning(input.tenantId, input.token);
+  if (!prepared.ok || !prepared.payload || !prepared.payloadHash) {
+    return { ok: false, error: prepared.error ?? "Enlace de firma no válido." };
+  }
+  if (prepared.payloadHash !== input.payloadHash) {
+    return {
+      ok: false,
+      error: "El documento cambió mientras firmabas. Recarga la página y vuelve a firmar.",
+    };
+  }
+
+  const verification = await verifyCadesSignature({
+    signatureBase64: input.signatureBase64,
+    payload: prepared.payload,
+  });
+  if (!verification.ok) {
+    return { ok: false, error: verification.error ?? "La firma no es válida." };
+  }
+
+  // El certificado debe ser de quien dice ser: si hay DNI del firmante, debe coincidir.
+  const declared = normalizeDoc(prepared.signerDoc);
+  const certified = normalizeDoc(verification.nif);
+  if (declared && certified && declared !== certified) {
+    return {
+      ok: false,
+      error: "El certificado no corresponde al firmante: el NIF del titular no coincide con el de la solicitud.",
+    };
+  }
+
+  const tenant = await getTenant(input.tenantId);
+  if (!tenant) return { ok: false, error: "Enlace de firma no válido." };
+  const db = tenantDb(tenant);
+  const request = await db.getSignatureRequestByToken(await sha256Hex(input.token));
+  if (!request || request.status !== "pending") {
+    return { ok: false, error: "Esta solicitud de firma ya no está activa. Pide un enlace nuevo." };
+  }
+  const contract = await db.get(request.contract_id);
+  if (!contract) return { ok: false, error: "Contrato no encontrado." };
+
+  const signedAt = verification.signedAt ?? nowIso();
+  await db.addSignature({
+    id: newId("sig"),
+    contract_id: contract.id,
+    role: request.role,
+    signer_name: request.signer_name,
+    signer_email: request.signer_email,
+    signer_doc: request.signer_doc,
+    method: "certificate_cades",
+    provider: verification.issuer || "Certificado X.509",
+    provider_ref: request.id,
+    doc_hash: prepared.docHash ?? request.doc_hash,
+    evidence: JSON.stringify({
+      scheme: "cades-certificate-v1",
+      format: "CAdES",
+      digest: verification.digest,
+      algorithm: verification.algorithm,
+      payload: prepared.payload,
+      signature_base64: input.signatureBase64,
+      certificate: {
+        subject: verification.subject,
+        nif: verification.nif,
+        organization: verification.organization,
+        issuer: verification.issuer,
+        serial: verification.serial,
+        not_before: verification.notBefore,
+        not_after: verification.notAfter,
+      },
+      timestamped: verification.timestamped ?? false,
+      signing_time: verification.signedAt,
+      ip: input.ip,
+      user_agent: input.userAgent,
+      consented_at: nowIso(),
+    }),
+    status: "signed",
+    created_at: signedAt,
+    completed_at: signedAt,
+  });
+  await db.markRequestSigned(request.id, signedAt);
+
+  await emitWebhook(tenant.id, "signature.signed", {
+    contract_id: contract.id,
+    signer: request.signer_name,
+    email: request.signer_email,
+    role: request.role,
+    signed_at: signedAt,
+    doc_hash: prepared.docHash ?? request.doc_hash,
+    method: "certificate_cades",
+  });
+
+  const allRequests = await db.listSignatureRequests(contract.id);
+  const allSigned = allRequests.length > 0 && allRequests.every((item) => item.status === "signed");
+  if (allSigned) {
+    const docHash = prepared.docHash ?? request.doc_hash;
+    await db.markSigned(contract.id, "bricksign", `seal_${contract.id.slice(0, 8)}`, docHash);
+    const seal = await createSeal(tenant.id, contract.id, docHash);
+    await emitWebhook(tenant.id, "contract.sealed", {
+      contract_id: contract.id,
+      seal,
+      doc_hash: docHash,
+    });
+  }
+
+  await audit({
+    tenantId: tenant.id,
+    actorSub: `signer:${request.signer_email}`,
+    actorEmail: request.signer_email,
+    action: allSigned ? "signature.sealed" : "signature.signed",
+    entity: "contract",
+    entityId: contract.id,
+    meta: {
+      signer: request.signer_name,
+      method: "certificate_cades",
+      nif: verification.nif ?? null,
+      timestamped: verification.timestamped ?? false,
+    },
   });
 
   return { ok: true };

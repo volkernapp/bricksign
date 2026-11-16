@@ -183,7 +183,9 @@ export default async function ContractDetailPage({
                           {signature.signer_email} ·{" "}
                           {signature.method === "bricksign_advanced"
                             ? "firma BrickSign ES256"
-                            : "evidencia SHA-256"}{" "}
+                            : signature.method === "certificate_cades"
+                              ? `certificado CAdES · ${signature.provider ?? "X.509"}`
+                              : "evidencia SHA-256"}{" "}
                           · {formatDateTime(signature.completed_at ?? signature.created_at)}
                         </p>
                         <p className="tiny mono" style={{ wordBreak: "break-all", color: "#7b8b93" }}>
