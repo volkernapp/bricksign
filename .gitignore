@@ -20,3 +20,6 @@ tsconfig.tsbuildinfo
 
 # Token de GitHub para push manual: nunca al repositorio
 /artifacts/.github-token
+
+# Credenciales locales: nunca al repositorio
+nopublicable.txt
