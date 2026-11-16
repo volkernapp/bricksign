@@ -11,7 +11,7 @@ import {
   formatDateTime,
 } from "@/components/ui";
 import { requireTenantContext } from "@/lib/auth";
-import { primaryEmail, renderContract } from "@/lib/contract-service";
+import { primaryEmail, renderContract, getNormAviso, formatNormAvisoBlocks } from "@/lib/contract-service";
 import { mailjetConfig } from "@/lib/mailjet";
 import { getSeal, pendingSignatures } from "@/lib/signature-engine";
 import { tenantDb } from "@/lib/tenants";
@@ -58,6 +58,8 @@ export default async function ContractDetailPage({
   };
   const errorText = query.error ? (errorMessage[query.error] ?? "No se pudo completar la acción.") : null;
   const noticeText = query.aviso ?? null;
+  const normAviso = await getNormAviso(tenant, contract);
+  const formattedAviso = formatNormAvisoBlocks(normAviso);
   const signBlocked = !plan.qualified_signature
     ? "La firma electrónica está incluida en Premium y Agencia."
     : !mailjet.configured
@@ -88,6 +90,11 @@ export default async function ContractDetailPage({
       {noticeText ? (
         <div style={{ marginBottom: 16 }}>
           <Notice tone="danger">{noticeText}</Notice>
+        </div>
+      ) : null}
+      {formattedAviso ? (
+        <div style={{ marginBottom: 16 }}>
+          <Notice tone="warn">{formattedAviso}</Notice>
         </div>
       ) : null}
       {errorText ? (

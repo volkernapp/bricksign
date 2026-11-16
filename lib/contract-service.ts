@@ -14,6 +14,7 @@ import { getAppOrigin } from "./env";
 import { checkContractAllowed, type Plan } from "./plans";
 import { contractsThisMonth, consumeContract, tenantDb, type TenantRow } from "./tenants";
 import { isUploadedContract, type ContractRow, type ContractTypeId } from "./tenant-db";
+import { listNorms, recentChanges, type NormChangeRow, type NormRow } from "./norm-watch";
 
 export interface RenderedContract {
   /** Empty for uploaded PDFs: those are served as their original file. */
@@ -21,6 +22,86 @@ export interface RenderedContract {
   docHash: string;
   values: Record<string, string>;
   type: ContractTypeDef | null;
+}
+
+type NormChangeSummary = {
+  kind: string;
+  summary: string;
+}
+
+/**
+ * Computa el aviso normativo para un contrato basándose en los cambios detectados
+ * en norm_changes para las normas citadas por el tipo de contratoplantilla.
+ * Deriva de norms.plantillas + norm_changes sin duplicar el mapeo tipo→norma.
+ * Máximo dos bloques, sin hashes por artículo, sin emails, sin tabla de impactos.
+ */
+export async function getNormAviso(tenant: TenantRow, contract: ContractRow): string | null {
+  // Contratos PDF subidos no tienen tipo normativo citado
+  if (isUploadedContract(contract)) return null;
+
+  const type = getContractType(contract.type);
+  if (!type) return null;
+
+  // Cargar todas las normas activas del catálogo
+  const allNorms = await listNorms();
+  const normsByTemplate: Record<string, NormRow> = {};
+  for (const norm of allNorms) {
+    const plantillas = JSON.parse(norm.plantillas || "[]") as string[];
+    for (const pt of plantillas) {
+      if (pt === type.id) {
+        normsByTemplate[norm.id] = norm;
+        break;
+      }
+    }
+  }
+
+  // Si el tipo de contrato no cita ninguna norma conocida, sin aviso
+  if (Object.keys(normsByTemplate).length === 0) return null;
+
+  // Obtener cambios recientes para estas normas
+  const allChanges = await recentChanges(100);
+  const relevantChanges: NormChangeSummary[] = [];
+
+  for (const change of allChanges) {
+    const norm = normsByTemplate[change.norm_id];
+    if (!norm) continue;
+
+    // Solo cambios en fecha_actualizacion o vigencia
+    if (change.kind === "modificacion" && change.summary.includes("fecha de actualización")) {
+      relevantChanges.push({
+        kind: change.kind,
+        summary: change.summary,
+      });
+    } else if (change.kind === "derogacion" || change.kind === "reactivacion") {
+      relevantChanges.push({
+        kind: change.kind,
+        summary: change.summary,
+      });
+    }
+    // Limitar a máximo 2 bloques
+    if (relevantChanges.length >= 2) break;
+  }
+
+  if (relevantChanges.length === 0) return null;
+
+  // Construir el mensaje de aviso (máximo 2 bloques)
+  const blocks: string[] = [];
+  for (const change of relevantChanges) {
+    blocks.push(change.summary);
+  }
+
+  return blocks.join(" · ");
+}
+
+/** Formatea un bloque de aviso para surenderizado en la ficha del contrato. */
+export function formatNormAvisoBlocks(aviso: string | null): string | null {
+  if (!aviso) return null;
+  // Dividir en máximo 2 bloques por " · "
+  const parts = aviso.split(" · ");
+  if (parts.length === 0) return null;
+  if (parts.length === 1) return parts[0];
+  // Retorna solo los primeros 2 bloques
+  return parts.slice(0, 2).join(" · ");
 }
 
 /**
