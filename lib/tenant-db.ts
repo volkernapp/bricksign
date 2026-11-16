@@ -92,6 +92,10 @@ export interface SignatureRequestRow {
   expires_at: string;
   created_at: string;
   signed_at: string | null;
+  /** "signer" (parte), "guarantor" (avalista) or "witness" (testigo). */
+  party_kind: string;
+  /** Turn in the signing order: lower numbers sign first. */
+  signing_order: number;
 }
 
 export interface TenantRef {
@@ -283,8 +287,26 @@ export class TenantDatabase {
             status TEXT NOT NULL DEFAULT 'pending',
             expires_at TEXT NOT NULL,
             created_at TEXT NOT NULL,
-            signed_at TEXT
+            signed_at TEXT,
+            party_kind TEXT NOT NULL DEFAULT 'signer',
+            signing_order INTEGER NOT NULL DEFAULT 1
           )`);
+        // Older tables predate signing order and guarantors/witnesses: add the
+        // columns once, defaulting to a single parallel turn.
+        const requestColumns = await exec.all<{ name: string }>(
+          `PRAGMA table_info(${this.requestsTable})`,
+        );
+        const requestColumn = (name: string) => requestColumns.some((column) => column.name === name);
+        if (!requestColumn("party_kind")) {
+          await exec.exec(
+            `ALTER TABLE ${this.requestsTable} ADD COLUMN party_kind TEXT NOT NULL DEFAULT 'signer'`,
+          );
+        }
+        if (!requestColumn("signing_order")) {
+          await exec.exec(
+            `ALTER TABLE ${this.requestsTable} ADD COLUMN signing_order INTEGER NOT NULL DEFAULT 1`,
+          );
+        }
         // Tables created before one-time codes were hashed at rest may still
         // hold the code in plain text: wipe it once, then it is never written again.
         const columns = await exec.all<{ name: string }>(`PRAGMA table_info(${this.requestsTable})`);
@@ -456,8 +478,8 @@ export class TenantDatabase {
     const exec = await this.getExecutor();
     await exec.run(
       `INSERT INTO ${this.requestsTable}
-        (id, contract_id, role, signer_name, signer_email, signer_doc, doc_hash, token, token_hash, otp_hash, attempts, status, expires_at, created_at, signed_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'pending', ?, ?, NULL)`,
+        (id, contract_id, role, signer_name, signer_email, signer_doc, doc_hash, token, token_hash, otp_hash, attempts, status, expires_at, created_at, signed_at, party_kind, signing_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'pending', ?, ?, NULL, ?, ?)`,
       [
         row.id,
         row.contract_id,
@@ -471,6 +493,8 @@ export class TenantDatabase {
         row.otp_hash,
         row.expires_at,
         row.created_at,
+        row.party_kind ?? "signer",
+        row.signing_order ?? 1,
       ],
     );
   }
@@ -479,7 +503,7 @@ export class TenantDatabase {
     await this.ensure();
     const exec = await this.getExecutor();
     return exec.all<SignatureRequestRow>(
-      `SELECT * FROM ${this.requestsTable} WHERE contract_id = ? ORDER BY created_at ASC`,
+      `SELECT * FROM ${this.requestsTable} WHERE contract_id = ? ORDER BY signing_order ASC, created_at ASC`,
       [contractId],
     );
   }

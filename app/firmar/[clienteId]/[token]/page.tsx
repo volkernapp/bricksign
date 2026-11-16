@@ -46,6 +46,12 @@ export default async function FirmarPage({
   const pdfUrl = `/firmar/${tenant.id}/${token}/documento`;
   const seal = contract.immutable ? await getSeal(tenant.id, contract.id) : null;
   const expired = Date.parse(request.expires_at) < Date.now();
+  // Signing order: this party waits for every earlier turn still pending.
+  const queue = await db.listSignatureRequests(contract.id);
+  const turnTotal = queue.filter((item) => item.status !== "replaced").length;
+  const pendingBefore = queue.find(
+    (item) => item.status === "pending" && Number(item.signing_order ?? 1) < Number(request.signing_order ?? 1),
+  );
 
   if (request.status === "signed" || query.ok) {
     return (
@@ -110,6 +116,13 @@ export default async function FirmarPage({
             <span className="small">{request.signer_email}</span>
           </div>
           <div className="row-between">
+            <span className="tiny muted">Turno de firma</span>
+            <span className="small">
+              {Number(request.signing_order ?? 1)} de {turnTotal}
+              {request.party_kind === "guarantor" ? " · avalista" : request.party_kind === "witness" ? " · testigo" : ""}
+            </span>
+          </div>
+          <div className="row-between">
             <span className="tiny muted">Huella del documento</span>
             <code className="integration-key" style={{ maxWidth: "55%", overflow: "hidden", textOverflow: "ellipsis" }}>
               {docHash}
@@ -121,6 +134,11 @@ export default async function FirmarPage({
       {expired ? (
         <Notice tone="warn" title="Enlace caducado">
           Este enlace ha caducado. Pide al responsable del contrato que te envíe uno nuevo.
+        </Notice>
+      ) : pendingBefore ? (
+        <Notice tone="warn" title="Firma en orden">
+          Este documento se firma por turnos: antes debe firmar {pendingBefore.signer_name}. Tu enlace y tu
+          código siguen siendo válidos, así que podrás firmar en cuanto lo haga.
         </Notice>
       ) : (
         <form action={signDocumentAction} className="card stack-sm">

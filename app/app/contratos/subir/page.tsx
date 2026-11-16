@@ -15,6 +15,7 @@ const ROLES = [
   ["arrendador", "Arrendador / vendedor"],
   ["arrendatario", "Arrendatario / comprador"],
   ["avalista", "Avalista"],
+  ["testigo", "Testigo"],
 ];
 
 export default async function UploadContractPage({
@@ -84,7 +85,7 @@ export default async function UploadContractPage({
 
         <Card
           title="Firmantes"
-          description="Cada persona recibe su propio enlace y su código de un solo uso en su email. Puedes añadir hasta tres ahora y completar después."
+          description="Cada persona recibe su propio enlace y su código de un solo uso en su email. Firman en el orden en que los añadas; avalista y testigo firman al final. Puedes añadir hasta tres ahora y completar después."
         >
           <div className="stack">
             {[1, 2, 3].map((index) => (

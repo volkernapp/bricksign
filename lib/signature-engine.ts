@@ -186,9 +186,42 @@ export interface PendingSignature {
   id: string;
   name: string;
   email: string;
+  role: string;
+  kind: PartyKind;
+  order: number;
   status: string;
   signedAt: string | null;
   link: string;
+}
+
+/** A party signs the contract; a guarantor or witness signs alongside it. */
+export type PartyKind = "signer" | "guarantor" | "witness";
+
+interface SignerSlot {
+  role: string;
+  name: string;
+  email: string;
+  nif: string | null;
+  kind: PartyKind;
+  order: number;
+}
+
+const kindOfRole = (role: string): PartyKind =>
+  role === "avalista" ? "guarantor" : role === "testigo" ? "witness" : "signer";
+
+/**
+ * Parties sign in the order they appear in the document (arrendador, then
+ * arrendatario); guarantors and witnesses sign in a final parallel turn.
+ */
+function assignSigningOrder(slots: Array<Omit<SignerSlot, "order">>): SignerSlot[] {
+  let partyOrder = 0;
+  const ordered = slots.map((slot) => {
+    if (slot.kind !== "signer") return { ...slot, order: 0 };
+    partyOrder += 1;
+    return { ...slot, order: partyOrder };
+  });
+  const lastPartyTurn = partyOrder || 1;
+  return ordered.map((slot) => (slot.order === 0 ? { ...slot, order: lastPartyTurn + 1 } : slot));
 }
 
 export interface SignResult {
@@ -209,17 +242,42 @@ export async function createSignatureRequests(
   // Templates derive their signers from the form; uploaded PDFs carry the
   // signer list chosen at upload time.
   const signers = isUploadedContract(contract)
-    ? uploadedSigners(contract).map((signer) => ({
-        role: signer.role ?? "firmante",
-        name: signer.name,
-        email: signer.email,
-        nif: signer.nif ?? null,
-      }))
+    ? assignSigningOrder(
+        uploadedSigners(contract).map((signer) => ({
+          role: signer.role ?? "firmante",
+          name: signer.name,
+          email: signer.email,
+          nif: signer.nif ?? null,
+          kind: kindOfRole(signer.role ?? "firmante"),
+        })),
+      )
     : (() => {
         const type = getContractType(contract.type);
         if (!type) throw new Error("Modelo de contrato desconocido");
         const values = JSON.parse(contract.data) as Record<string, string>;
-        return documentSignatureNames(values, type.id);
+        const slots: Array<Omit<SignerSlot, "order">> = documentSignatureNames(values, type.id).map(
+          (signer) => ({ ...signer, kind: "signer" as PartyKind }),
+        );
+        // Optional guarantor and witness: they get their own link and code.
+        if (values.avalista_nombre || values.avalista_email) {
+          slots.push({
+            role: "avalista",
+            name: values.avalista_nombre ?? "",
+            email: values.avalista_email ?? "",
+            nif: values.avalista_nif || null,
+            kind: "guarantor",
+          });
+        }
+        if (values.testigo_nombre || values.testigo_email) {
+          slots.push({
+            role: "testigo",
+            name: values.testigo_nombre ?? "",
+            email: values.testigo_email ?? "",
+            nif: values.testigo_nif || null,
+            kind: "witness",
+          });
+        }
+        return assignSigningOrder(slots);
       })();
   const validSigners = signers.filter((signer) => signer.name && signer.email);
   if (!validSigners.length) {
@@ -271,6 +329,8 @@ export async function createSignatureRequests(
       expires_at: new Date(Date.now() + REQUEST_TTL_DAYS * 86_400_000).toISOString(),
       created_at: nowIso(),
       signed_at: null,
+      party_kind: signer.kind,
+      signing_order: signer.order,
     });
 
     const sent = await sendEmail({
@@ -324,6 +384,9 @@ export async function pendingSignatures(
     id: row.id,
     name: row.signer_name,
     email: row.signer_email,
+    role: row.role,
+    kind: (row.party_kind ?? "signer") as PartyKind,
+    order: Number(row.signing_order ?? 1),
     status: row.status,
     signedAt: row.signed_at,
     link: `${origin}/firmar/${tenant.id}/${row.token}`,
@@ -368,6 +431,18 @@ export async function signAsParty(input: SignRequestInput): Promise<SignResult> 
   const contract = await db.get(request.contract_id);
   if (!contract) return { ok: false, error: "Contrato no encontrado." };
   if (contract.immutable) return { ok: false, error: "Este contrato ya está cerrado." };
+
+  // Signing order: nobody signs before the parties of an earlier turn.
+  const queue = await db.listSignatureRequests(contract.id);
+  const blocking = queue.find(
+    (item) => item.status === "pending" && Number(item.signing_order ?? 1) < Number(request.signing_order ?? 1),
+  );
+  if (blocking) {
+    return {
+      ok: false,
+      error: `Firma en orden: antes debe firmar ${blocking.signer_name}. Tu enlace y tu código siguen siendo válidos: podrás firmar en cuanto lo haga.`,
+    };
+  }
 
   const { docHash } = await baseDocument(tenant, contract);
   if (contract.doc_hash && contract.doc_hash !== docHash) {
@@ -436,8 +511,8 @@ export async function signAsParty(input: SignRequestInput): Promise<SignResult> 
   });
   await db.markRequestSigned(request.id, signedAt);
 
-  const requests = await db.listSignatureRequests(contract.id);
-  const allSigned = requests.length > 0 && requests.every((item) => item.status === "signed");
+  const allRequests = await db.listSignatureRequests(contract.id);
+  const allSigned = allRequests.length > 0 && allRequests.every((item) => item.status === "signed");
   if (allSigned) {
     await db.markSigned(contract.id, "bricksign", `seal_${contract.id.slice(0, 8)}`, docHash);
     await createSeal(tenant.id, contract.id, docHash);

@@ -640,7 +640,13 @@ export function renderContractHtml(options: RenderOptions): string {
             }, representada en este encargo por ${esc(v.agente_nombre || "________________")}.</p></div>
             ${partiesBlock(v, [["Propietario/a", ["propietario_nombre", "propietario_nif", "propietario_domicilio", "propietario_email"]]])}`;
 
-  const signaturesHtml =
+  // Optional guarantor and witness: they sign after the parties.
+  const extraSignatureBlocks = [
+    v.avalista_nombre ? signatureBlock("El avalista", v.avalista_nombre, v.avalista_nif, signatures) : "",
+    v.testigo_nombre ? signatureBlock("El testigo/a", v.testigo_nombre, v.testigo_nif, signatures) : "",
+  ].join("");
+
+  const signaturesHtml = (
     type.id === "encargo_venta"
       ? `${signatureBlock("Por la agencia", v.agente_nombre || v.agencia_nombre, v.agencia_cif, signatures)}
          ${signatureBlock("El propietario/a", v.propietario_nombre, v.propietario_nif, signatures)}`
@@ -649,7 +655,8 @@ export function renderContractHtml(options: RenderOptions): string {
            ${signatureBlock("El comprador/a", v.comprador_nombre, v.comprador_nif, signatures)}`
         : `${signatureBlock("El arrendador/a", v.arrendador_nombre, v.arrendador_nif, signatures)}
            ${signatureBlock("El arrendatario/a", v.arrendatario_nombre, v.arrendatario_nif, signatures)}
-           ${v.arrendatario_num === "2" ? signatureBlock("El segundo arrendatario/a", v.arrendatario2_nombre, v.arrendatario2_nif, signatures) : ""}`;
+           ${v.arrendatario_num === "2" ? signatureBlock("El segundo arrendatario/a", v.arrendatario2_nombre, v.arrendatario2_nif, signatures) : ""}`
+  ) + extraSignatureBlocks;
 
   return `<article class="doc" id="contract-document">
   <header class="doc-head">

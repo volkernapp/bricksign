@@ -257,7 +257,11 @@ export default async function ContractDetailPage({
                             {signer.status === "signed" ? "Firmado" : signer.status === "pending" ? "Pendiente" : "Reemplazado"}
                           </Badge>
                         </div>
-                        <p className="tiny muted">{signer.email}</p>
+                        <p className="tiny muted">
+                          {signer.email} ·{" "}
+                          {signer.kind === "guarantor" ? "Avalista" : signer.kind === "witness" ? "Testigo" : "Parte"}{" "}
+                          · turno {signer.order}
+                        </p>
                         {signer.status === "pending" ? (
                           <code
                             className="integration-key"

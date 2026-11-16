@@ -116,7 +116,7 @@ const propertyFields: FieldDef[] = [
   },
 ];
 
-export const CONTRACT_TYPES: ContractTypeDef[] = [
+const CONTRACT_TYPES_BASE: ContractTypeDef[] = [
   {
     id: "arrendamiento_vivienda",
     label: "Arrendamiento de vivienda habitual",
@@ -539,6 +539,32 @@ export const CONTRACT_TYPES: ContractTypeDef[] = [
     ],
   },
 ];
+
+/**
+ * Guarantors and witnesses are optional in every model: they sign with their
+ * own link and code, in a final turn shared with the other extra parties.
+ */
+const EXTRA_PARTIES_SECTION: SectionDef = {
+  id: "intervinientes",
+  title: "Avalista y testigo (opcional)",
+  description:
+    "Si hay avalista o testigo, recibe su propio enlace y su código. Firman después de las partes.",
+  fields: [
+    { name: "avalista_nombre", label: "Avalista · nombre y apellidos", type: "text", colSpan: 2 },
+    { name: "avalista_nif", label: "Avalista · NIF / NIE", type: "nif" },
+    { name: "avalista_email", label: "Avalista · email", type: "email" },
+    { name: "testigo_nombre", label: "Testigo · nombre y apellidos", type: "text", colSpan: 2 },
+    { name: "testigo_nif", label: "Testigo · NIF / NIE", type: "nif" },
+    { name: "testigo_email", label: "Testigo · email", type: "email" },
+  ],
+};
+
+/** The optional section sits right after the parties, before the rest. */
+export const CONTRACT_TYPES: ContractTypeDef[] = CONTRACT_TYPES_BASE.map((type) => {
+  const sections = [...type.sections];
+  if (sections.length) sections.splice(1, 0, EXTRA_PARTIES_SECTION);
+  return { ...type, sections };
+});
 
 export function getContractType(id: string): ContractTypeDef | null {
   return CONTRACT_TYPES.find((type) => type.id === id) ?? null;

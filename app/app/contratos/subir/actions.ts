@@ -6,7 +6,15 @@ import { requireTenantContext } from "@/lib/auth";
 import { createUploadedContract } from "@/lib/upload-service";
 import type { UploadedSigner } from "@/lib/tenant-db";
 
-const ROLES = new Set(["arrendador", "arrendatario", "comprador", "vendedor", "avalista", "firmante"]);
+const ROLES = new Set([
+  "arrendador",
+  "arrendatario",
+  "comprador",
+  "vendedor",
+  "avalista",
+  "testigo",
+  "firmante",
+]);
 
 export async function uploadContractAction(formData: FormData) {
   const { tenant, plan, user } = await requireTenantContext();
