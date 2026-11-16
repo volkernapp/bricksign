@@ -1,5 +1,6 @@
 import { getDb } from "./db";
 import { getIntegrationSecrets } from "./integrations";
+import type { IdentityCheckRow, IdentityStatus } from "./identity";
 
 export type ContractTypeId =
   | "arrendamiento_vivienda"
@@ -193,6 +194,7 @@ export class TenantDatabase {
   readonly contractsTable: string;
   readonly signaturesTable: string;
   readonly requestsTable: string;
+  readonly identityTable: string;
   private executor: Executor | null = null;
   private ready: Promise<void> | null = null;
 
@@ -201,6 +203,7 @@ export class TenantDatabase {
     this.contractsTable = `contracts_${key}`;
     this.signaturesTable = `signatures_${key}`;
     this.requestsTable = `signature_requests_${key}`;
+    this.identityTable = `identity_checks_${key}`;
   }
 
   private async getExecutor(): Promise<Executor> {
@@ -291,6 +294,25 @@ export class TenantDatabase {
             party_kind TEXT NOT NULL DEFAULT 'signer',
             signing_order INTEGER NOT NULL DEFAULT 1
           )`);
+        await exec.exec(`
+          CREATE TABLE IF NOT EXISTS ${this.identityTable} (
+            id TEXT PRIMARY KEY,
+            contract_id TEXT NOT NULL,
+            request_id TEXT,
+            signer_name TEXT NOT NULL,
+            signer_email TEXT NOT NULL,
+            signer_doc TEXT,
+            doc_type TEXT NOT NULL DEFAULT 'dni',
+            front_key TEXT,
+            back_key TEXT,
+            selfie_key TEXT,
+            status TEXT NOT NULL DEFAULT 'pending',
+            notes TEXT,
+            created_at TEXT NOT NULL,
+            reviewed_by TEXT,
+            reviewed_at TEXT
+          )`);
+
         // Older tables predate signing order and guarantors/witnesses: add the
         // columns once, defaulting to a single parallel turn.
         const requestColumns = await exec.all<{ name: string }>(
@@ -448,6 +470,73 @@ export class TenantDatabase {
     await exec.run(`DELETE FROM ${this.requestsTable} WHERE contract_id = ?`, [id]);
     await exec.run(`UPDATE ${this.contractsTable} SET immutable = 0 WHERE id = ?`, [id]);
     await exec.run(`DELETE FROM ${this.contractsTable} WHERE id = ?`, [id]);
+  }
+
+  /* --- Identity checks (prevención de blanqueo) -------------------------- */
+
+  async createIdentityCheck(row: IdentityCheckRow): Promise<void> {
+    await this.ensure();
+    const exec = await this.getExecutor();
+    await exec.run(
+      `INSERT INTO ${this.identityTable}
+        (id, contract_id, request_id, signer_name, signer_email, signer_doc, doc_type, front_key, back_key, selfie_key, status, notes, created_at, reviewed_by, reviewed_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL)`,
+      [
+        row.id,
+        row.contract_id,
+        row.request_id,
+        row.signer_name,
+        row.signer_email,
+        row.signer_doc,
+        row.doc_type,
+        row.front_key,
+        row.back_key,
+        row.selfie_key,
+        row.status,
+        row.notes,
+        row.created_at,
+      ],
+    );
+  }
+
+  async listIdentityChecks(contractId: string): Promise<IdentityCheckRow[]> {
+    await this.ensure();
+    const exec = await this.getExecutor();
+    return exec.all<IdentityCheckRow>(
+      `SELECT * FROM ${this.identityTable} WHERE contract_id = ? ORDER BY created_at DESC`,
+      [contractId],
+    );
+  }
+
+  async getIdentityCheck(id: string): Promise<IdentityCheckRow | null> {
+    await this.ensure();
+    const exec = await this.getExecutor();
+    const rows = await exec.all<IdentityCheckRow>(`SELECT * FROM ${this.identityTable} WHERE id = ?`, [id]);
+    return rows[0] ?? null;
+  }
+
+  async getIdentityCheckByRequest(requestId: string): Promise<IdentityCheckRow | null> {
+    await this.ensure();
+    const exec = await this.getExecutor();
+    const rows = await exec.all<IdentityCheckRow>(
+      `SELECT * FROM ${this.identityTable} WHERE request_id = ? ORDER BY created_at DESC LIMIT 1`,
+      [requestId],
+    );
+    return rows[0] ?? null;
+  }
+
+  async reviewIdentityCheck(
+    id: string,
+    status: IdentityStatus,
+    reviewerSub: string,
+    notes: string | null,
+  ): Promise<void> {
+    await this.ensure();
+    const exec = await this.getExecutor();
+    await exec.run(
+      `UPDATE ${this.identityTable} SET status = ?, notes = ?, reviewed_by = ?, reviewed_at = ? WHERE id = ?`,
+      [status, notes, reviewerSub, new Date().toISOString(), id],
+    );
   }
 
   /** Number of contracts still assigned to one member. */

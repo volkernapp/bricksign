@@ -1,6 +1,6 @@
 import { all } from "./db";
 import { getAppOrigin } from "./env";
-import { readDocument, safeFileName } from "./documents";
+import { readDocument, readObject, safeFileName } from "./documents";
 import { renderContract } from "./contract-service";
 import { getSeal, verifyEvidence } from "./signature-engine";
 import { isUploadedContract, type ContractRow } from "./tenant-db";
@@ -20,6 +20,7 @@ export async function buildExpediente(
   const db = tenantDb(tenant);
   const signatures = await db.listSignatures(contract.id);
   const requests = await db.listSignatureRequests(contract.id);
+  const identityChecks = await db.listIdentityChecks(contract.id);
   const seal = await getSeal(tenant.id, contract.id);
   const origin = await getAppOrigin();
   const verification = await verifyEvidence(tenant, contract);
@@ -91,12 +92,40 @@ export async function buildExpediente(
           verification,
           signatures: signatureRows,
           requests: requestRows,
+          // Identidad (prevención de blanqueo): revisión humana, no biométrica.
+          identity_checks: identityChecks.map((check) => ({
+            id: check.id,
+            name: check.signer_name,
+            email: check.signer_email,
+            nif: check.signer_doc,
+            doc_type: check.doc_type,
+            status: check.status,
+            notes: check.notes,
+            created_at: check.created_at,
+            reviewed_by: check.reviewed_by,
+            reviewed_at: check.reviewed_at,
+            files: ["front", "back", "selfie"].map((side) => `identidad/${check.id}-${side}.jpg`),
+          })),
         },
         null,
         2,
       ),
     ),
   );
+
+  // Identity images travel with the archive: they are the AML evidence.
+  for (const check of identityChecks) {
+    const sides: Array<[string, string | null]> = [
+      ["front", check.front_key],
+      ["back", check.back_key],
+      ["selfie", check.selfie_key],
+    ];
+    for (const [side, key] of sides) {
+      if (!key) continue;
+      const bytes = await readObject(key).catch(() => null);
+      if (bytes) entries.push({ name: `identidad/${check.id}-${side}.jpg`, data: bytes });
+    }
+  }
 
   const auditRows = await all<{
     id: string;

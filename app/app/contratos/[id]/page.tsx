@@ -2,6 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { CancelContractForm, SendContractForm, SendToSignatureForm } from "@/components/contract-forms";
+import { IDENTITY_STATUS_LABEL } from "@/lib/identity";
+
+import { reviewIdentityAction } from "./actions";
 import {
   Badge,
   Card,
@@ -42,6 +45,7 @@ export default async function ContractDetailPage({
   const isPdf = isUploadedContract(contract);
   const variante = isPdf ? null : getVariante(values.comunidad_autonoma);
   const signatures = await db.listSignatures(contract.id);
+  const identityChecks = await db.listIdentityChecks(contract.id);
   const signers = await pendingSignatures(tenant, contract);
   const seal = contract.immutable ? await getSeal(tenant.id, contract.id) : null;
   const mailjet = await mailjetConfig();
@@ -61,6 +65,7 @@ export default async function ContractDetailPage({
     sin_email: "Añade una dirección de email antes de enviar el contrato.",
     sin_firma: "El justificante de firma está disponible cuando todas las partes han firmado el contrato.",
     notfound: "Contrato no encontrado.",
+    identidad: "No se pudo registrar la revisión de identidad.",
   };
   const errorText = query.error ? (errorMessage[query.error] ?? "No se pudo completar la acción.") : null;
   const noticeText = query.aviso ?? null;
@@ -290,6 +295,96 @@ export default async function ContractDetailPage({
               <Card title="Enviar copia" description="Email informativo con el enlace de revisión del contrato.">
                 <SendContractForm contractId={contract.id} defaultEmail={suggestedEmail} />
               </Card>
+
+              {query.identidad === "verified" || query.identidad === "rejected" ? (
+                <div style={{ marginBottom: 16 }}>
+                  <Notice tone={query.identidad === "verified" ? "ok" : "warn"}>
+                    {query.identidad === "verified"
+                      ? "Identidad verificada. La decisión queda registrada en el expediente."
+                      : "Identidad rechazada. El firmante puede volver a enviar la documentación desde su enlace."}
+                  </Notice>
+                </div>
+              ) : null}
+
+              {identityChecks.length ? (
+                <Card
+                  title="Verificación de identidad"
+                  description="DNI y selfie del firmante para prevención de blanqueo. La revisión es manual."
+                >
+                  <div className="stack-sm">
+                    {identityChecks.map((check) => (
+                      <div
+                        key={check.id}
+                        style={{ border: "1px solid var(--line)", borderRadius: 10, padding: "10px 12px" }}
+                      >
+                        <div className="row-between">
+                          <div style={{ minWidth: 0 }}>
+                            <p className="small strong">{check.signer_name}</p>
+                            <p className="tiny muted">
+                              {check.doc_type.toUpperCase()}
+                              {check.signer_doc ? ` · ${check.signer_doc}` : ""} ·{" "}
+                              {formatDateTime(check.created_at)}
+                            </p>
+                          </div>
+                          <Badge
+                            tone={
+                              check.status === "verified"
+                                ? "ok"
+                                : check.status === "rejected"
+                                  ? "danger"
+                                  : "warn"
+                            }
+                          >
+                            {IDENTITY_STATUS_LABEL[check.status]}
+                          </Badge>
+                        </div>
+                        <div className="row" style={{ gap: 12, marginTop: 8, flexWrap: "wrap" }}>
+                          {(["front", "back", "selfie"] as const).map((side) => (
+                            <a
+                              key={side}
+                              href={`/app/contratos/${contract.id}/identidad/${check.id}/${side}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="link tiny"
+                            >
+                              {side === "front" ? "Anverso" : side === "back" ? "Reverso" : "Selfie"} ↗
+                            </a>
+                          ))}
+                        </div>
+                        {check.status === "pending" || check.status === "rejected" ? (
+                          <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+                            <form action={reviewIdentityAction}>
+                              <input type="hidden" name="contractId" value={contract.id} />
+                              <input type="hidden" name="checkId" value={check.id} />
+                              <input type="hidden" name="decision" value="verified" />
+                              <button type="submit" className="btn btn-teal btn-sm">
+                                Aprobar identidad
+                              </button>
+                            </form>
+                            <form action={reviewIdentityAction} className="row" style={{ gap: 6 }}>
+                              <input type="hidden" name="contractId" value={contract.id} />
+                              <input type="hidden" name="checkId" value={check.id} />
+                              <input type="hidden" name="decision" value="rejected" />
+                              <input
+                                name="notes"
+                                className="input"
+                                placeholder="Motivo (borrosa, no coincide…)"
+                                style={{ maxWidth: 220 }}
+                              />
+                              <button type="submit" className="btn btn-quiet btn-sm">Rechazar</button>
+                            </form>
+                          </div>
+                        ) : (
+                          <p className="tiny muted" style={{ marginTop: 8 }}>
+                            Revisada {check.reviewed_at ? formatDateTime(check.reviewed_at) : ""}
+                            {check.notes ? ` · ${check.notes}` : ""}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </Card>
+              ) : null}
 
               {variante ? (
                 <Card

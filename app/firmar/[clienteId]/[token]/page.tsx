@@ -9,7 +9,8 @@ import { getSeal } from "@/lib/signature-engine";
 import { getTenant, tenantDb } from "@/lib/tenants";
 import { isUploadedContract } from "@/lib/tenant-db";
 
-import { signDocumentAction } from "../../actions";
+import { signDocumentAction, submitIdentityAction } from "../../actions";
+import { IDENTITY_STATUS_LABEL } from "@/lib/identity";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Firmar documento" };
@@ -36,7 +37,7 @@ export default async function FirmarPage({
   searchParams,
 }: {
   params: Promise<{ clienteId: string; token: string }>;
-  searchParams: Promise<{ ok?: string; error?: string; embed?: string }>;
+  searchParams: Promise<{ ok?: string; error?: string; embed?: string; identidad?: string }>;
 }) {
   const { clienteId, token } = await params;
   const query = await searchParams;
@@ -63,6 +64,7 @@ export default async function FirmarPage({
   const isPdf = isUploadedContract(contract);
   const pdfUrl = `/firmar/${tenant.id}/${token}/documento`;
   const seal = contract.immutable ? await getSeal(tenant.id, contract.id) : null;
+  const identity = await db.getIdentityCheckByRequest(request.id);
   const expired = Date.parse(request.expires_at) < Date.now();
   // Signing order: this party waits for every earlier turn still pending.
   const queue = await db.listSignatureRequests(contract.id);
@@ -213,6 +215,75 @@ export default async function FirmarPage({
           </Link>
         </div>
       ) : null}
+
+      {query.identidad === "enviada" ? (
+        <div style={{ marginTop: 16 }}>
+          <Notice tone="ok" title="Documentación enviada">
+            Hemos recibido tu documento y tu selfie. Quedan pendientes de revisión por el responsable del
+            contrato; puedes firmar mientras tanto.
+          </Notice>
+        </div>
+      ) : null}
+
+      <div className="card" style={{ marginTop: 16 }}>
+        <div className="row-between" style={{ marginBottom: 8 }}>
+          <p className="card-title" style={{ margin: 0 }}>Verificación de identidad</p>
+          <Badge
+            tone={identity?.status === "verified" ? "ok" : identity?.status === "rejected" ? "danger" : "neutral"}
+          >
+            {identity ? IDENTITY_STATUS_LABEL[identity.status] : "No enviada"}
+          </Badge>
+        </div>
+        <p className="small muted" style={{ marginBottom: 10 }}>
+          Para cumplir con la normativa de prevención de blanqueo de capitales necesitamos una foto del
+          anverso y el reverso de tu documento y una selfie. Solo se usan para este contrato y se guardan en
+          su expediente.
+        </p>
+        {identity && identity.status !== "rejected" ? (
+          <p className="tiny muted">
+            Enviada el {formatDateTime(identity.created_at)}. No hace falta que la repitas.
+          </p>
+        ) : (
+          <form action={submitIdentityAction} className="stack-sm" encType="multipart/form-data">
+            <input type="hidden" name="clienteId" value={tenant.id} />
+            <input type="hidden" name="token" value={token} />
+            {identity?.status === "rejected" ? (
+              <Notice tone="warn" title="Revisión rechazada">
+                {identity.notes || "Vuelve a enviar las imágenes en buena calidad y con el documento completo."}
+              </Notice>
+            ) : null}
+            <div className="field">
+              <label className="label" htmlFor="docType">Tipo de documento</label>
+              <select id="docType" name="docType" className="select" defaultValue="dni">
+                <option value="dni">DNI</option>
+                <option value="nie">NIE</option>
+                <option value="pasaporte">Pasaporte</option>
+              </select>
+            </div>
+            <div className="field">
+              <label className="label" htmlFor="front">Anverso del documento</label>
+              <input id="front" name="front" type="file" accept="image/*" capture="environment" className="input" required />
+            </div>
+            <div className="field">
+              <label className="label" htmlFor="back">Reverso del documento</label>
+              <input id="back" name="back" type="file" accept="image/*" capture="environment" className="input" required />
+            </div>
+            <div className="field">
+              <label className="label" htmlFor="selfie">Selfie</label>
+              <input id="selfie" name="selfie" type="file" accept="image/*" capture="user" className="input" required />
+              <p className="hint">De frente, con buena luz y sin gafas de sol ni gorra.</p>
+            </div>
+            <label className="checkbox-row">
+              <input type="checkbox" name="consent" required />
+              <span className="small">
+                Autorizo el tratamiento de estas imágenes únicamente para verificar mi identidad en este
+                contrato.
+              </span>
+            </label>
+            <SubmitButton className="btn btn-ghost" pendingLabel="Enviando…">Enviar documentación</SubmitButton>
+          </form>
+        )}
+      </div>
 
       {isPdf ? (
         <div className="card" style={{ marginTop: 16 }}>

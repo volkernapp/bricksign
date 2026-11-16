@@ -47,6 +47,22 @@ export async function readDocument(key: string): Promise<ArrayBuffer | null> {
   return object.arrayBuffer();
 }
 
+/* Generic objects (identity documents) share the same bucket. */
+
+export async function saveObject(key: string, bytes: Uint8Array, contentType: string): Promise<void> {
+  const files = await bucket();
+  if (!files) throw new Error("El almacenamiento de archivos no está disponible.");
+  await files.put(key, bytes, { httpMetadata: { contentType } });
+}
+
+export async function readObject(key: string): Promise<Uint8Array | null> {
+  const files = await bucket();
+  if (!files) throw new Error("El almacenamiento de archivos no está disponible.");
+  const object = await files.get(key);
+  if (!object) return null;
+  return new Uint8Array(await object.arrayBuffer());
+}
+
 export async function removeDocument(key: string): Promise<void> {
   const files = await bucket();
   if (!files) return;

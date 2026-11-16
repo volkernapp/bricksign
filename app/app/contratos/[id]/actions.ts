@@ -13,6 +13,49 @@ import { checkSignatureAllowed } from "@/lib/plans";
 import { createSignatureRequests, type CreateRequestsResult } from "@/lib/signature-engine";
 import { tenantDb } from "@/lib/tenants";
 
+/**
+ * Approves or rejects an identity check (DNI + selfie). The agency reviews the
+ * images by hand; the decision and the reviewer stay in the contract record.
+ */
+export async function reviewIdentityAction(formData: FormData) {
+  const context = await requireTenantContext();
+  const { tenant, user, membership } = context;
+  if (membership.role === "agent" && membership.scope === "own") {
+    redirect("/app/equipo?error=permiso");
+  }
+
+  const contractId = String(formData.get("contractId") ?? "");
+  const checkId = String(formData.get("checkId") ?? "");
+  const decision = String(formData.get("decision") ?? "");
+  const notes = String(formData.get("notes") ?? "").trim().slice(0, 500) || null;
+  if (!["verified", "rejected"].includes(decision)) {
+    redirect(`/app/contratos/${contractId}?error=identidad`);
+  }
+
+  const db = tenantDb(tenant);
+  const contract = await db.get(contractId);
+  if (!contract || !canAccessContract(context, contract)) {
+    redirect("/app/contratos?error=notfound");
+  }
+  const check = await db.getIdentityCheck(checkId);
+  if (!check || check.contract_id !== contract.id) {
+    redirect(`/app/contratos/${contractId}?error=identidad`);
+  }
+
+  await db.reviewIdentityCheck(checkId, decision as "verified" | "rejected", user.sub, notes);
+  await audit({
+    tenantId: tenant.id,
+    actorSub: user.sub,
+    actorEmail: user.email ?? null,
+    action: decision === "verified" ? "identity.verified" : "identity.rejected",
+    entity: "contract",
+    entityId: contract.id,
+    meta: { check_id: checkId, signer: check.signer_name, nif: check.signer_doc },
+  });
+  revalidatePath(`/app/contratos/${contractId}`);
+  redirect(`/app/contratos/${contractId}?identidad=${decision}`);
+}
+
 export async function sendContractAction(formData: FormData) {
   const contractId = String(formData.get("contractId") ?? "");
   const context = await requireTenantContext();
