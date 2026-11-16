@@ -8,6 +8,7 @@ import { sha256Hex } from "./hash";
 import { contractEmailHtml, mailjetConfig, sendEmail } from "./mailjet";
 import { getTenant, tenantDb, type TenantRow } from "./tenants";
 import { isUploadedContract, uploadedSigners, type ContractRow } from "./tenant-db";
+import { emitWebhook } from "./webhooks";
 
 /**
  * Firma electrónica de BrickSign (art. 26 eIDAS), generada por la plataforma.
@@ -368,6 +369,19 @@ export async function createSignatureRequests(
     meta: { signers: validSigners.length, doc_hash: docHash },
   });
 
+  // Portals and CRMs learn that the contract is out for signature.
+  await emitWebhook(tenant.id, "contract.sent", {
+    contract_id: contract.id,
+    title: contract.title,
+    doc_hash: docHash,
+    signers: validSigners.map((signer) => ({
+      name: signer.name,
+      email: signer.email,
+      role: signer.role,
+      order: signer.order,
+    })),
+  });
+
   return {
     ok: true,
     message: `Enviado a ${validSigners.length} firmante(s): cada uno recibe su enlace y su código por email.`,
@@ -511,11 +525,25 @@ export async function signAsParty(input: SignRequestInput): Promise<SignResult> 
   });
   await db.markRequestSigned(request.id, signedAt);
 
+  await emitWebhook(tenant.id, "signature.signed", {
+    contract_id: contract.id,
+    signer: request.signer_name,
+    email: request.signer_email,
+    role: request.role,
+    signed_at: signedAt,
+    doc_hash: docHash,
+  });
+
   const allRequests = await db.listSignatureRequests(contract.id);
   const allSigned = allRequests.length > 0 && allRequests.every((item) => item.status === "signed");
   if (allSigned) {
     await db.markSigned(contract.id, "bricksign", `seal_${contract.id.slice(0, 8)}`, docHash);
-    await createSeal(tenant.id, contract.id, docHash);
+    const seal = await createSeal(tenant.id, contract.id, docHash);
+    await emitWebhook(tenant.id, "contract.sealed", {
+      contract_id: contract.id,
+      seal,
+      doc_hash: docHash,
+    });
   }
 
   await audit({

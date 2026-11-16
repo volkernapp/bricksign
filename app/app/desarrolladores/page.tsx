@@ -7,7 +7,15 @@ import { listApiKeys } from "@/lib/api-keys";
 import { CONTRACT_TYPES } from "@/lib/contracts";
 import { getAppOrigin } from "@/lib/env";
 
-import { createKeyAction, revokeKeyAction } from "./actions";
+import { getWebhook, listDeliveries, WEBHOOK_EVENTS } from "@/lib/webhooks";
+
+import {
+  createKeyAction,
+  deleteWebhookAction,
+  revokeKeyAction,
+  saveWebhookAction,
+  testWebhookAction,
+} from "./actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "API y MCP" };
@@ -15,12 +23,14 @@ export const metadata = { title: "API y MCP" };
 export default async function DesarrolladoresPage({
   searchParams,
 }: {
-  searchParams: Promise<{ created?: string; error?: string }>;
+  searchParams: Promise<{ created?: string; ok?: string; error?: string }>;
 }) {
   const params = await searchParams;
   const { tenant, plan } = await requireTenantContext();
   const keys = await listApiKeys(tenant.id).catch(() => []);
   const origin = await getAppOrigin();
+  const hook = await getWebhook(tenant.id).catch(() => null);
+  const deliveries = await listDeliveries(tenant.id, 8).catch(() => []);
 
   return (
     <>
@@ -53,6 +63,33 @@ export default async function DesarrolladoresPage({
       {params.error === "permiso" ? (
         <div style={{ marginBottom: 16 }}>
           <Notice tone="danger">Tu rol no permite gestionar claves de API.</Notice>
+        </div>
+      ) : null}
+      {params.ok === "webhook" ? (
+        <div style={{ marginBottom: 16 }}>
+          <Notice tone="ok">Webhook guardado. Se firma cada envío con HMAC-SHA256.</Notice>
+        </div>
+      ) : null}
+      {params.ok === "webhook_deleted" ? (
+        <div style={{ marginBottom: 16 }}>
+          <Notice tone="ok">Webhook eliminado.</Notice>
+        </div>
+      ) : null}
+      {params.ok === "webhook_test" ? (
+        <div style={{ marginBottom: 16 }}>
+          <Notice tone="ok">Evento de prueba entregado correctamente.</Notice>
+        </div>
+      ) : null}
+      {params.error === "webhook_url" ? (
+        <div style={{ marginBottom: 16 }}>
+          <Notice tone="danger">La URL del webhook debe empezar por http:// o https://.</Notice>
+        </div>
+      ) : null}
+      {params.error === "webhook_send" ? (
+        <div style={{ marginBottom: 16 }}>
+          <Notice tone="danger">
+            No se pudo entregar el evento. Revisa la URL, que responda 2xx y que no bloquee peticiones.
+          </Notice>
         </div>
       ) : null}
 
@@ -124,6 +161,111 @@ Herramientas:
   -H "Content-Type: application/json" \\
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`}
           </pre>
+        </Card>
+      </div>
+
+      <div className="grid-2" style={{ alignItems: "start", marginBottom: 20 }}>
+        <Card
+          title="Webhooks"
+          description="Avisamos a tu CRM o portal cuando el contrato sale a firma, cuando alguien firma y cuando queda sellado."
+        >
+          <form action={saveWebhookAction} className="stack-sm">
+            <div className="field">
+              <label className="label" htmlFor="url">URL de destino</label>
+              <input
+                id="url"
+                name="url"
+                className="input"
+                type="url"
+                defaultValue={hook?.url ?? ""}
+                placeholder="https://crm.tuagencia.es/bricksign"
+                required
+              />
+              <p className="hint">Recibe un POST JSON. Eventos: {WEBHOOK_EVENTS.join(", ")}.</p>
+            </div>
+            <label className="checkbox-row">
+              <input type="checkbox" name="rotate" />
+              <span className="small">Generar un secreto nuevo (invalida el anterior)</span>
+            </label>
+            <SubmitButton className="btn btn-accent btn-sm" pendingLabel="Guardando…">
+              {hook ? "Guardar webhook" : "Activar webhook"}
+            </SubmitButton>
+          </form>
+
+          {hook ? (
+            <>
+              <hr className="divider" />
+              <p className="tiny muted">
+                Secreto de firma, para validar <code>X-BrickSign-Signature: sha256=…</code> sobre{" "}
+                <code>timestamp.body</code>:
+              </p>
+              <code
+                className="integration-key"
+                style={{ display: "block", marginTop: 6, wordBreak: "break-all", fontSize: ".72rem" }}
+              >
+                {hook.secret}
+              </code>
+              <p className="tiny muted" style={{ marginTop: 8 }}>
+                Último envío:{" "}
+                {hook.last_at
+                  ? `${formatDateTime(hook.last_at)} · ${hook.last_status ?? "sin respuesta"}`
+                  : "todavía ninguno"}
+              </p>
+              <div className="row" style={{ gap: 8, marginTop: 10 }}>
+                <form action={testWebhookAction}>
+                  <button type="submit" className="btn btn-ghost btn-sm">Enviar prueba</button>
+                </form>
+                <form action={deleteWebhookAction}>
+                  <button type="submit" className="btn btn-quiet btn-sm">Eliminar</button>
+                </form>
+              </div>
+            </>
+          ) : null}
+
+          {deliveries.length ? (
+            <div className="table-wrap" style={{ marginTop: 12 }}>
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Evento</th>
+                    <th>Estado</th>
+                    <th>Fecha</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {deliveries.map((row) => (
+                    <tr key={row.id}>
+                      <td className="mono tiny">{row.event}</td>
+                      <td className="tiny">
+                        {row.ok ? <Badge tone="ok">2xx</Badge> : <Badge tone="danger">{row.status ?? "error"}</Badge>}
+                      </td>
+                      <td className="tiny muted">{formatDateTime(row.created_at)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+        </Card>
+
+        <Card title="Widget embebible" description="La firma dentro de la ficha del portal, sin salir de tu web.">
+          <pre
+            className="mono"
+            style={{ margin: 0, fontSize: ".72rem", lineHeight: 1.55, background: "#fbf8f1", border: "1px solid var(--line)", borderRadius: 10, padding: 14, overflowX: "auto" }}
+          >
+{`<iframe
+  src="${origin}/firmar/${tenant.id}/{token}?embed=1"
+  width="100%"
+  height="720"
+  style="border:1px solid #e6e0d4;border-radius:12px"
+  title="Firmar documento"
+></iframe>`}
+          </pre>
+          <p className="tiny muted" style={{ marginTop: 10 }}>
+            Sustituye <code>{`{token}`}</code> por el enlace de cada firmante: la API lo devuelve en{" "}
+            <code>signing_links</code> al consultar el contrato. Con <code>?embed=1</code> la página se muestra
+            sin cabecera ni logo.
+          </p>
         </Card>
       </div>
 

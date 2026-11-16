@@ -219,6 +219,32 @@ CREATE TABLE IF NOT EXISTS norm_runs (
 CREATE INDEX IF NOT EXISTS idx_norm_runs_started ON norm_runs(started_at DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_norm_runs_one_running ON norm_runs(status) WHERE status = 'running';
 
+CREATE TABLE IF NOT EXISTS webhooks (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  url TEXT NOT NULL,
+  secret TEXT NOT NULL,
+  events TEXT NOT NULL DEFAULT '[]',
+  enabled INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  last_at TEXT,
+  last_status INTEGER,
+  last_error TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_webhooks_tenant ON webhooks(tenant_id);
+
+CREATE TABLE IF NOT EXISTS webhook_deliveries (
+  id TEXT PRIMARY KEY,
+  webhook_id TEXT NOT NULL,
+  tenant_id TEXT NOT NULL,
+  event TEXT NOT NULL,
+  status INTEGER,
+  ok INTEGER NOT NULL DEFAULT 0,
+  error TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_tenant ON webhook_deliveries(tenant_id, created_at DESC);
+
 CREATE TABLE IF NOT EXISTS retention_policies (
   tenant_id TEXT NOT NULL,
   type TEXT NOT NULL,

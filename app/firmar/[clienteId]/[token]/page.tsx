@@ -14,15 +14,33 @@ import { signDocumentAction } from "../../actions";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Firmar documento" };
 
+/**
+ * Chrome for the signing page. With ?embed=1 it renders inside a portal's
+ * iframe without logo or header, so the portal can show "firmar" in place.
+ */
+function Frame({
+  embed,
+  badge,
+  children,
+}: {
+  embed: boolean;
+  badge?: string;
+  children: any;
+}) {
+  if (embed) return <div className="embed-shell">{children}</div>;
+  return <PublicShell badge={badge}>{children}</PublicShell>;
+}
+
 export default async function FirmarPage({
   params,
   searchParams,
 }: {
   params: Promise<{ clienteId: string; token: string }>;
-  searchParams: Promise<{ ok?: string; error?: string }>;
+  searchParams: Promise<{ ok?: string; error?: string; embed?: string }>;
 }) {
   const { clienteId, token } = await params;
   const query = await searchParams;
+  const embed = query.embed === "1";
   const tenant = await getTenant(clienteId);
   const db = tenant ? tenantDb(tenant) : null;
   const request = db ? await db.getSignatureRequestByToken(await sha256Hex(token)) : null;
@@ -32,12 +50,12 @@ export default async function FirmarPage({
   // state: the link cannot be used.
   if (!tenant || !db || !request || !contract) {
     return (
-      <PublicShell badge={tenant?.name}>
+      <Frame embed={embed} badge={tenant?.name}>
         <Notice tone="danger" title="Enlace no válido">
           Este enlace de firma no existe o ya se ha usado. Pide al responsable del contrato que te envíe uno
           nuevo.
         </Notice>
-      </PublicShell>
+      </Frame>
     );
   }
 
@@ -55,7 +73,7 @@ export default async function FirmarPage({
 
   if (request.status === "signed" || query.ok) {
     return (
-      <PublicShell badge={tenant.name}>
+      <Frame embed={embed} badge={tenant.name}>
         <div className="card" style={{ textAlign: "center" }}>
           <p className="eyebrow">Firma completada</p>
           <h1 style={{ fontSize: "1.6rem", margin: "8px 0 10px" }}>Documento firmado</h1>
@@ -86,12 +104,12 @@ export default async function FirmarPage({
             </p>
           )}
         </div>
-      </PublicShell>
+      </Frame>
     );
   }
 
   return (
-    <PublicShell badge={tenant.name}>
+    <Frame embed={embed} badge={tenant.name}>
       {query.error ? (
         <div style={{ marginBottom: 14 }}>
           <Notice tone="danger">{query.error}</Notice>
@@ -202,6 +220,6 @@ export default async function FirmarPage({
           </div>
         </details>
       )}
-    </PublicShell>
+    </Frame>
   );
 }

@@ -526,3 +526,11 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monosp
 .pulse-dot { width: 7px; height: 7px; border-radius: 999px; background: var(--ok); display: inline-block; }
 .approval-grid { display: grid; gap: 10px; }
 .signature-status { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 10px; background: #f4f8f4; border: 1px solid #cfe6d8; font-size: 0.86rem; }
+
+/* Widget embebible: la página de firma dentro del iframe de un portal. */
+.embed-shell {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 16px;
+  background: var(--paper);
+}
