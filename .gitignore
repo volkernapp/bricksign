@@ -17,3 +17,6 @@ tsconfig.tsbuildinfo
 
 # Respaldos locales (bundle + zip): no van al repositorio
 /backups/
+
+# Token de GitHub para push manual: nunca al repositorio
+/artifacts/.github-token
