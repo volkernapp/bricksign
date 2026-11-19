@@ -414,8 +414,12 @@ export class TenantDatabase {
     const current = await this.get(id);
     if (!current) throw new Error("Contrato no encontrado");
     if (current.immutable) throw new Error("Un contrato firmado es inmutable");
+    if (current.status === "pending_signature") {
+      throw new Error("Un contrato con solicitud de firma enviada no se puede editar");
+    }
     await exec.run(
-      `UPDATE ${this.contractsTable} SET title = ?, data = ?, doc_hash = ?, updated_at = ? WHERE id = ? AND immutable = 0`,
+      `UPDATE ${this.contractsTable} SET title = ?, data = ?, doc_hash = ?, updated_at = ?
+       WHERE id = ? AND immutable = 0 AND status <> 'pending_signature'`,
       [
         patch.title ?? current.title,
         patch.data ?? current.data,

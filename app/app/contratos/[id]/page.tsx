@@ -16,6 +16,7 @@ import {
 import { canAccessContract } from "@/lib/access";
 import { requireTenantContext } from "@/lib/auth";
 import { primaryEmail, renderContract, getNormAviso, formatNormAvisoBlocks } from "@/lib/contract-service";
+import { editBlockedReason } from "@/lib/contracts";
 import { mailjetConfig } from "@/lib/mailjet";
 import { getSeal, pendingSignatures } from "@/lib/signature-engine";
 import { tenantDb } from "@/lib/tenants";
@@ -45,6 +46,7 @@ export default async function ContractDetailPage({
   const isPdf = isUploadedContract(contract);
   const variante = isPdf ? null : getVariante(values.comunidad_autonoma);
   const signatures = await db.listSignatures(contract.id);
+  const editBlocked = editBlockedReason(contract, signatures.length > 0);
   const identityChecks = await db.listIdentityChecks(contract.id);
   const signers = await pendingSignatures(tenant, contract);
   const seal = contract.immutable ? await getSeal(tenant.id, contract.id) : null;
@@ -456,6 +458,8 @@ export default async function ContractDetailPage({
                       Los PDF subidos no se editan aquí. Si necesitas cambiarlo, cancela este expediente y sube
                       la versión corregida.
                     </p>
+                  ) : editBlocked ? (
+                    <p className="tiny muted">{editBlocked}</p>
                   ) : (
                     <Link href={`/app/contratos/${contract.id}/editar`} className="btn btn-ghost btn-block">
                       Editar borrador

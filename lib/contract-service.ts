@@ -3,6 +3,7 @@ import { newId, nowIso, one } from "./db";
 import { renderContractHtml } from "./contract-doc";
 import {
   contractTitle,
+  editBlockedReason,
   getContractType,
   normalizeValues,
   validateContract,
@@ -258,9 +259,11 @@ export async function updateDraft(input: {
   typeId: ContractTypeId;
   data: Record<string, unknown>;
 }): Promise<CreateDraftResult> {
-  if (input.contract.immutable || input.contract.status === "signed") {
-    return { ok: false, error: "Un contrato firmado es inmutable: no se puede editar." };
-  }
+  const db = tenantDb(input.tenant);
+  const signatures = await db.listSignatures(input.contract.id);
+  const blocked = editBlockedReason(input.contract, signatures.length > 0);
+  if (blocked) return { ok: false, error: blocked };
+
   const type = getContractType(input.typeId);
   if (!type || type.id !== input.contract.type) {
     return { ok: false, error: "El modelo no coincide con el contrato." };
@@ -280,7 +283,6 @@ export async function updateDraft(input: {
     signatures: [],
   });
   const docHash = await sha256HexFromBytes(new TextEncoder().encode(html));
-  const db = tenantDb(input.tenant);
   await db.updateDraft(input.contract.id, {
     title: contractTitle(type, values),
     data: JSON.stringify(values),

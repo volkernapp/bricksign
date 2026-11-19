@@ -707,6 +707,28 @@ export function validateContract(type: ContractTypeDef, values: Record<string, s
   return { errors, values, valid: Object.keys(errors).length === 0 };
 }
 
+/**
+ * Un contrato solo se edita mientras nadie tenga un enlace de firma en la mano.
+ * Enviada la solicitud, el firmante tiene un código para un texto y una huella
+ * concretos: cualquier cambio posterior (el idioma incluido) le enseñaría otro
+ * documento. Las firmas ya registradas bloquean igual: su huella quedaría atrás.
+ */
+export function editBlockedReason(
+  contract: { status: string; immutable: number | boolean },
+  hasSignatures = false,
+): string | null {
+  if (contract.immutable || contract.status === "signed") {
+    return "Un contrato firmado es inmutable: no se puede editar.";
+  }
+  if (contract.status === "pending_signature") {
+    return "Hay una solicitud de firma enviada: el contrato ya no se puede editar. Para cambiar el texto, cancela el contrato, corrígelo y vuelve a enviarlo.";
+  }
+  if (hasSignatures) {
+    return "El contrato ya tiene firmas registradas: no se puede editar.";
+  }
+  return null;
+}
+
 export function contractTitle(type: ContractTypeDef, values: Record<string, string>): string {
   const place = values.inmueble_municipio || values.inmueble_direccion || "inmueble";
   const tenantName = values.arrendatario_nombre || values.comprador_nombre || values.propietario_nombre;
