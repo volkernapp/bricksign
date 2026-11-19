@@ -1,5 +1,7 @@
 import { newId, nowIso, run } from "./db";
+import type { DocLang } from "./doc-lang";
 import { getIntegrationSecrets } from "./integrations";
+import { SIGN_COPY } from "./sign-ui";
 
 export interface MailAttachment {
   name: string;
@@ -145,20 +147,24 @@ export function contractEmailHtml(input: {
   ctaUrl: string;
   brandColor: string;
   message?: string;
+  /** Idioma del contrato; el correo se escribe en el mismo. */
+  lang?: DocLang;
 }): string {
-  return `<!doctype html><html lang="es"><body style="margin:0;background:#f6f2ea;font-family:Helvetica,Arial,sans-serif;color:#12232b">
+  const lang = input.lang ?? "es";
+  const copy = SIGN_COPY[lang].email;
+  return `<!doctype html><html lang="${lang}"><body style="margin:0;background:#f6f2ea;font-family:Helvetica,Arial,sans-serif;color:#12232b">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:32px 12px">
     <tr><td align="center">
       <table role="presentation" width="100%" style="max-width:560px;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #e3dbcd">
         <tr><td style="background:${input.brandColor};padding:20px 24px;color:#ffffff;font-size:18px;font-weight:700">${input.tenantName}</td></tr>
         <tr><td style="padding:28px 24px">
-          <p style="margin:0 0 12px;font-size:16px">Tienes un contrato pendiente de firma.</p>
-          <p style="margin:0 0 20px;font-size:15px;color:#455a64"><strong>${input.contractTitle}</strong><br/>Referencia ${input.contractId.slice(0, 8).toUpperCase()}</p>
+          <p style="margin:0 0 12px;font-size:16px">${copy.intro}</p>
+          <p style="margin:0 0 20px;font-size:15px;color:#455a64"><strong>${input.contractTitle}</strong><br/>${copy.reference} ${input.contractId.slice(0, 8).toUpperCase()}</p>
           ${input.message ? `<p style="margin:0 0 20px;font-size:14px;color:#455a64">${input.message}</p>` : ""}
-          <p style="margin:0 0 24px"><a href="${input.ctaUrl}" style="background:${input.brandColor};color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;font-size:15px;display:inline-block">Revisar y firmar</a></p>
-          <p style="margin:0;font-size:12px;color:#7a8b93">Si el botón no funciona, copia este enlace: ${input.ctaUrl}</p>
+          <p style="margin:0 0 24px"><a href="${input.ctaUrl}" style="background:${input.brandColor};color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;font-size:15px;display:inline-block">${copy.cta}</a></p>
+          <p style="margin:0;font-size:12px;color:#7a8b93">${copy.fallback} ${input.ctaUrl}</p>
         </td></tr>
-        <tr><td style="padding:16px 24px;background:#f6f2ea;font-size:11px;color:#7a8b93">Enviado con BrickSign · contrato inmobiliario electrónico</td></tr>
+        <tr><td style="padding:16px 24px;background:#f6f2ea;font-size:11px;color:#7a8b93">${copy.footer}</td></tr>
       </table>
     </td></tr>
   </table>

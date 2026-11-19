@@ -82,6 +82,16 @@ export interface SignCopy {
   verifying: string;
   certNote2: string;
   errorGeneric: string;
+  /** Email de solicitud de firma: asunto y cuerpo con el código de un solo uso. */
+  email: {
+    intro: string;
+    reference: string;
+    cta: string;
+    fallback: string;
+    footer: string;
+    otpIntro: (name: string) => string;
+    otpNote: (days: number) => string;
+  };
 }
 
 const ES: SignCopy = {
@@ -183,6 +193,15 @@ const ES: SignCopy = {
     "Se comprueba la huella, la firma criptográfica, la vigencia, la cadena hasta las raíces de la FNMT o del DNIe y la revocación por OCSP o CRL. Después se pide un sello de tiempo a la TSA cualificada configurada (CAdES-T); si la TSA no responde, la firma no se registra.",
   errorGeneric:
     "No se pudo completar la operación. Revisa el enlace o pide al responsable del contrato que te envíe uno nuevo.",
+  email: {
+    intro: "Tienes un contrato pendiente de firma.",
+    reference: "Referencia",
+    cta: "Revisar y firmar",
+    fallback: "Si el botón no funciona, copia este enlace:",
+    footer: "Enviado con BrickSign · contrato inmobiliario electrónico",
+    otpIntro: (name) => `Hola ${name}: tu código de verificación es`,
+    otpNote: (days) => `Caduca junto con el enlace, a los ${days} días. No lo compartas con nadie.`,
+  },
 };
 
 const CA: SignCopy = {
@@ -285,6 +304,15 @@ const CA: SignCopy = {
     "Es comprova l'empremta, la signatura criptogràfica, la vigència, la cadena fins a les arrels de la FNMT o del DNIe i la revocació per OCSP o CRL. Després es demana un segell de temps a la TSA qualificada configurada (CAdES-T); si la TSA no respon, la signatura no es registra.",
   errorGeneric:
     "No s'ha pogut completar l'operació. Revisa l'enllaç o demana al responsable del contracte que t'enviï un de nou.",
+  email: {
+    intro: "Tens un contracte pendent de signatura.",
+    reference: "Referència",
+    cta: "Revisa i signa",
+    fallback: "Si el botó no funciona, copia aquest enllaç:",
+    footer: "Enviat amb BrickSign · contracte immobiliari electrònic",
+    otpIntro: (name) => `Hola ${name}: el teu codi de verificació és`,
+    otpNote: (days) => `Caduca amb l'enllaç, als ${days} dies. No el comparteixis amb ningú.`,
+  },
 };
 
 const EN: SignCopy = {
@@ -386,6 +414,15 @@ const EN: SignCopy = {
     "The fingerprint, cryptographic signature, validity, chain to the FNMT or DNIe roots and revocation by OCSP or CRL are checked. A timestamp is then requested from the configured qualified TSA (CAdES-T); if the TSA does not respond, the signature is not recorded.",
   errorGeneric:
     "The operation could not be completed. Check the link or ask the person responsible for the agreement to send you a new one.",
+  email: {
+    intro: "You have an agreement pending signature.",
+    reference: "Reference",
+    cta: "Review and sign",
+    fallback: "If the button does not work, copy this link:",
+    footer: "Sent with BrickSign · electronic property agreement",
+    otpIntro: (name) => `Hello ${name}: your verification code is`,
+    otpNote: (days) => `It expires with the link, in ${days} days. Do not share it with anyone.`,
+  },
 };
 
 export const SIGN_COPY: Record<DocLang, SignCopy> = { es: ES, ca: CA, en: EN };

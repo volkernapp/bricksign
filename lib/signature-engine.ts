@@ -3,11 +3,12 @@ import { verifyCadesSignature } from "./cades";
 import { newId, nowIso, one, run } from "./db";
 import { documentSignatureNames } from "./contract-doc";
 import { getContractType } from "./contracts";
-import { docLang, type DocLang } from "./doc-lang";
+import { docLang, DOC_TITLE, type DocLang } from "./doc-lang";
 import { baseDocument } from "./contract-service";
 import { getAppEnv, getAppOrigin } from "./env";
 import { sha256Hex } from "./hash";
 import { contractEmailHtml, mailjetConfig, sendEmail } from "./mailjet";
+import { SIGN_COPY } from "./sign-ui";
 import { getTenant, tenantDb, type TenantRow } from "./tenants";
 import { isUploadedContract, uploadedSigners, type ContractRow } from "./tenant-db";
 import { emitWebhook } from "./webhooks";
@@ -309,6 +310,21 @@ export async function createSignatureRequests(
   const db = tenantDb(tenant);
   const origin = await getAppOrigin();
   const { docHash } = await baseDocument(tenant, contract);
+
+  // El firmante lee la solicitud en el idioma guardado con el contrato. Los PDF
+  // subidos y los contratos anteriores no traen el campo y siguen en castellano;
+  // el título del modelo se traduce cuando existe en ese idioma.
+  const language = ((): DocLang => {
+    try {
+      return docLang(JSON.parse(contract.data) as Record<string, string>);
+    } catch {
+      return "es";
+    }
+  })();
+  const copy = SIGN_COPY[language];
+  const emailTitle =
+    language === "es" ? contract.title : (DOC_TITLE[language][contract.type] ?? contract.title);
+
   await db.clearPendingRequests(contract.id);
 
   for (const signer of validSigners) {
@@ -341,14 +357,15 @@ export async function createSignatureRequests(
       contractId: contract.id,
       to: signer.email,
       toName: signer.name,
-      subject: `Firma pendiente · ${contract.title}`,
+      subject: `${copy.pendingEyebrow} · ${emailTitle}`,
       html: contractEmailHtml({
         tenantName: tenant.name,
-        contractTitle: contract.title,
+        contractTitle: emailTitle,
         contractId: contract.id,
         ctaUrl: link,
         brandColor: tenant.brand_color,
-        message: `Hola ${signer.name.split(" ")[0]}: tu código de verificación es <strong style="font-size:18px;letter-spacing:3px">${otp}</strong>. Caduca junto con el enlace, a los ${REQUEST_TTL_DAYS} días. No lo compartas con nadie.`,
+        lang: language,
+        message: `${copy.email.otpIntro(signer.name.split(" ")[0])} <strong style="font-size:18px;letter-spacing:3px">${otp}</strong>. ${copy.email.otpNote(REQUEST_TTL_DAYS)}`,
       }),
     });
     if (!sent.ok) {
