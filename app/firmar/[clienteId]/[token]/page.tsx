@@ -2,18 +2,42 @@ import Link from "next/link";
 
 import { PublicShell } from "@/components/public-shell";
 import { SubmitButton } from "@/components/submit-button";
-import { Badge, Notice, formatDateTime } from "@/components/ui";
+import { Badge, Notice } from "@/components/ui";
 import { renderContract } from "@/lib/contract-service";
+import { getContractType } from "@/lib/contracts";
+import { docLang, docTitle } from "@/lib/doc-lang";
 import { sha256Hex } from "@/lib/hash";
-import { getSeal } from "@/lib/signature-engine";
+import { SIGN_COPY, localizeSignError } from "@/lib/sign-ui";
+import { getSeal, signatureRequestLanguage } from "@/lib/signature-engine";
 import { getTenant, tenantDb } from "@/lib/tenants";
 import { isUploadedContract } from "@/lib/tenant-db";
 
 import { signDocumentAction, submitIdentityAction } from "../../actions";
-import { IDENTITY_STATUS_LABEL } from "@/lib/identity";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Firmar documento" };
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ clienteId: string; token: string }>;
+}) {
+  const { clienteId, token } = await params;
+  const lang = await signatureRequestLanguage(clienteId, token);
+  return { title: SIGN_COPY[lang].signButton };
+}
+
+function formatWhen(locale: string, value: string | null | undefined): string {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString(locale, {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
 
 /**
  * Chrome for the signing page. With ?embed=1 it renders inside a portal's
@@ -22,14 +46,20 @@ export const metadata = { title: "Firmar documento" };
 function Frame({
   embed,
   badge,
+  tagline,
   children,
 }: {
   embed: boolean;
   badge?: string;
+  tagline?: string;
   children: any;
 }) {
   if (embed) return <div className="embed-shell">{children}</div>;
-  return <PublicShell badge={badge}>{children}</PublicShell>;
+  return (
+    <PublicShell badge={badge} tagline={tagline}>
+      {children}
+    </PublicShell>
+  );
 }
 
 export default async function FirmarPage({
@@ -50,18 +80,34 @@ export default async function FirmarPage({
   // Unknown workspace, unknown token and a deleted contract are one single
   // state: the link cannot be used.
   if (!tenant || !db || !request || !contract) {
+    const t = SIGN_COPY.es;
     return (
-      <Frame embed={embed} badge={tenant?.name}>
-        <Notice tone="danger" title="Enlace no válido">
-          Este enlace de firma no existe o ya se ha usado. Pide al responsable del contrato que te envíe uno
-          nuevo.
+      <Frame embed={embed} badge={tenant?.name} tagline={t.portalTagline}>
+        <Notice tone="danger" title={t.invalidTitle}>
+          {t.invalidText}
         </Notice>
       </Frame>
     );
   }
 
-  const { html, docHash } = await renderContract(tenant, contract);
   const isPdf = isUploadedContract(contract);
+  const values = (() => {
+    if (isPdf) return {} as Record<string, string>;
+    try {
+      return JSON.parse(contract.data) as Record<string, string>;
+    } catch {
+      return {} as Record<string, string>;
+    }
+  })();
+  const lang = docLang(values);
+  const t = SIGN_COPY[lang];
+  const type = getContractType(contract.type);
+  const displayTitle =
+    isPdf || lang === "es" || !type
+      ? contract.title
+      : `${docTitle(type.id, lang)} · ${values.inmueble_municipio || values.inmueble_direccion || ""}`;
+
+  const { html, docHash } = await renderContract(tenant, contract);
   const pdfUrl = `/firmar/${tenant.id}/${token}/documento`;
   const seal = contract.immutable ? await getSeal(tenant.id, contract.id) : null;
   const identity = await db.getIdentityCheckByRequest(request.id);
@@ -72,38 +118,38 @@ export default async function FirmarPage({
   const pendingBefore = queue.find(
     (item) => item.status === "pending" && Number(item.signing_order ?? 1) < Number(request.signing_order ?? 1),
   );
+  const localizedError = localizeSignError(lang, query.error);
+  const partyKindLabel =
+    request.party_kind === "guarantor" ? t.guarantor : request.party_kind === "witness" ? t.witness : "";
 
   if (request.status === "signed" || query.ok) {
     return (
-      <Frame embed={embed} badge={tenant.name}>
+      <Frame embed={embed} badge={tenant.name} tagline={t.portalTagline}>
         <div className="card" style={{ textAlign: "center" }}>
-          <p className="eyebrow">Firma completada</p>
-          <h1 style={{ fontSize: "1.6rem", margin: "8px 0 10px" }}>Documento firmado</h1>
+          <p className="eyebrow">{t.signedEyebrow}</p>
+          <h1 style={{ fontSize: "1.6rem", margin: "8px 0 10px" }}>{t.signedTitle}</h1>
           <p className="small muted" style={{ marginBottom: 16 }}>
-            {request.signer_name}, tu firma ha quedado registrada con su huella criptográfica y su marca de
-            tiempo. Puedes cerrar esta ventana; el responsable del contrato ya tiene el justificante.
+            {t.signedText(request.signer_name)}
           </p>
           <div className="signature-status" style={{ textAlign: "left", marginBottom: 16 }}>
             <span className="pulse-dot" />
             <div>
               <strong>{request.signer_name}</strong>
               <p className="tiny muted">
-                {request.signer_email} · {formatDateTime(request.signed_at)}
+                {request.signer_email} · {formatWhen(t.locale, request.signed_at)}
               </p>
             </div>
           </div>
           {seal ? (
             <div style={{ textAlign: "left" }}>
-              <p className="tiny muted">Código de verificación del contrato</p>
+              <p className="tiny muted">{t.sealLabel}</p>
               <p className="strong mono" style={{ marginBottom: 10 }}>{seal}</p>
               <Link href={`/verificar/${seal}`} className="btn btn-teal btn-block">
-                Comprobar la firma
+                {t.verifyButton}
               </Link>
             </div>
           ) : (
-            <p className="tiny muted">
-              El contrato quedará cerrado cuando firmen todas las partes. Guarda este enlace para consultarlo.
-            </p>
+            <p className="tiny muted">{t.closeText}</p>
           )}
         </div>
       </Frame>
@@ -111,39 +157,39 @@ export default async function FirmarPage({
   }
 
   return (
-    <Frame embed={embed} badge={tenant.name}>
-      {query.error ? (
+    <Frame embed={embed} badge={tenant.name} tagline={t.portalTagline}>
+      {localizedError ? (
         <div style={{ marginBottom: 14 }}>
-          <Notice tone="danger">{query.error}</Notice>
+          <Notice tone="danger">{localizedError}</Notice>
         </div>
       ) : null}
 
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="row-between" style={{ marginBottom: 10 }}>
           <div>
-            <p className="eyebrow">Firma pendiente</p>
-            <h1 style={{ fontSize: "1.4rem", marginTop: 4 }}>{contract.title}</h1>
+            <p className="eyebrow">{t.pendingEyebrow}</p>
+            <h1 style={{ fontSize: "1.4rem", marginTop: 4 }}>{displayTitle}</h1>
           </div>
-          <Badge tone={expired ? "danger" : "warn"}>{expired ? "Caducado" : "Pendiente"}</Badge>
+          <Badge tone={expired ? "danger" : "warn"}>{expired ? t.expiredBadge : t.pendingBadge}</Badge>
         </div>
         <div className="stack-sm">
           <div className="row-between">
-            <span className="tiny muted">Firmante</span>
+            <span className="tiny muted">{t.signer}</span>
             <span className="small">{request.signer_name}</span>
           </div>
           <div className="row-between">
-            <span className="tiny muted">Email verificado</span>
+            <span className="tiny muted">{t.verifiedEmail}</span>
             <span className="small">{request.signer_email}</span>
           </div>
           <div className="row-between">
-            <span className="tiny muted">Turno de firma</span>
+            <span className="tiny muted">{t.turn}</span>
             <span className="small">
-              {Number(request.signing_order ?? 1)} de {turnTotal}
-              {request.party_kind === "guarantor" ? " · avalista" : request.party_kind === "witness" ? " · testigo" : ""}
+              {t.turnValue(Number(request.signing_order ?? 1), turnTotal)}
+              {partyKindLabel ? ` · ${partyKindLabel}` : ""}
             </span>
           </div>
           <div className="row-between">
-            <span className="tiny muted">Huella del documento</span>
+            <span className="tiny muted">{t.documentFingerprint}</span>
             <code className="integration-key" style={{ maxWidth: "55%", overflow: "hidden", textOverflow: "ellipsis" }}>
               {docHash}
             </code>
@@ -152,20 +198,19 @@ export default async function FirmarPage({
       </div>
 
       {expired ? (
-        <Notice tone="warn" title="Enlace caducado">
-          Este enlace ha caducado. Pide al responsable del contrato que te envíe uno nuevo.
+        <Notice tone="warn" title={t.expiredTitle}>
+          {t.expiredText}
         </Notice>
       ) : pendingBefore ? (
-        <Notice tone="warn" title="Firma en orden">
-          Este documento se firma por turnos: antes debe firmar {pendingBefore.signer_name}. Tu enlace y tu
-          código siguen siendo válidos, así que podrás firmar en cuanto lo haga.
+        <Notice tone="warn" title={t.orderTitle}>
+          {t.orderText(pendingBefore.signer_name)}
         </Notice>
       ) : (
         <form action={signDocumentAction} className="card stack-sm">
           <input type="hidden" name="clienteId" value={tenant.id} />
           <input type="hidden" name="token" value={token} />
           <div className="field">
-            <label className="label" htmlFor="otp">Código de verificación</label>
+            <label className="label" htmlFor="otp">{t.otpLabel}</label>
             <input
               id="otp"
               name="otp"
@@ -178,116 +223,100 @@ export default async function FirmarPage({
               autoComplete="one-time-code"
               style={{ letterSpacing: "0.4em", fontSize: "1.2rem", textAlign: "center" }}
             />
-            <p className="hint">
-              Es el código de 6 dígitos que hemos enviado a {request.signer_email}. Si no lo encuentras, pide
-              que te reenvíen la solicitud: el código solo se envía a tu correo, nunca a terceros.
-            </p>
+            <p className="hint">{t.otpHint(request.signer_email)}</p>
           </div>
           <label className="checkbox-row">
             <input type="checkbox" name="consent" required />
-            <span className="small">
-              He leído el documento y acepto firmarlo electrónicamente. Mi identidad queda acreditada por el
-              código de un solo uso enviado a {request.signer_email}.
-            </span>
+            <span className="small">{t.consent(request.signer_email)}</span>
           </label>
-          <SubmitButton className="btn btn-accent btn-block" pendingLabel="Firmando…">
-            Firmar documento
+          <SubmitButton className="btn btn-accent btn-block" pendingLabel={t.signing ?? "…"}>
+            {t.signButton}
           </SubmitButton>
-          <p className="tiny muted">
-            La firma se calcula con la huella SHA-256 del documento, tu identidad, la fecha y la firma
-            anterior, y queda registrada de forma inmutable. No se puede deshacer.
-          </p>
+          <p className="tiny muted">{t.signatureNote}</p>
         </form>
       )}
 
       {!expired && !pendingBefore ? (
         <div className="card" style={{ marginTop: 16 }}>
-          <p className="card-title" style={{ marginBottom: 6 }}>¿Tienes certificado FNMT o DNIe?</p>
-          <p className="small muted" style={{ marginBottom: 10 }}>
-            Puedes firmar con tu certificado mediante AutoFirma, sin usar el código por email. La clave privada
-            no sale de tu equipo.
-          </p>
+          <p className="card-title" style={{ marginBottom: 6 }}>{t.certTitle}</p>
+          <p className="small muted" style={{ marginBottom: 10 }}>{t.certText}</p>
           <Link
             href={`/firmar/${tenant.id}/${token}/certificado`}
             className="btn btn-ghost btn-sm"
           >
-            Firmar con mi certificado
+            {t.certButton}
           </Link>
         </div>
       ) : null}
 
       {query.identidad === "enviada" ? (
         <div style={{ marginTop: 16 }}>
-          <Notice tone="ok" title="Documentación enviada">
-            Hemos recibido tu documento y tu selfie. Quedan pendientes de revisión por el responsable del
-            contrato; puedes firmar mientras tanto.
+          <Notice tone="ok" title={t.identitySentTitle}>
+            {t.identitySentText}
           </Notice>
         </div>
       ) : null}
 
       <div className="card" style={{ marginTop: 16 }}>
         <div className="row-between" style={{ marginBottom: 8 }}>
-          <p className="card-title" style={{ margin: 0 }}>Verificación de identidad</p>
+          <p className="card-title" style={{ margin: 0 }}>{t.identityTitle}</p>
           <Badge
             tone={identity?.status === "verified" ? "ok" : identity?.status === "rejected" ? "danger" : "neutral"}
           >
-            {identity ? IDENTITY_STATUS_LABEL[identity.status] : "No enviada"}
+            {identity
+              ? identity.status === "verified"
+                ? t.statusVerified
+                : identity.status === "rejected"
+                  ? t.statusRejected
+                  : t.statusPending
+              : t.statusNone}
           </Badge>
         </div>
-        <p className="small muted" style={{ marginBottom: 10 }}>
-          Para cumplir con la normativa de prevención de blanqueo de capitales necesitamos una foto del
-          anverso y el reverso de tu documento y una selfie. Solo se usan para este contrato y se guardan en
-          su expediente.
-        </p>
+        <p className="small muted" style={{ marginBottom: 10 }}>{t.identityDesc}</p>
         {identity && identity.status !== "rejected" ? (
-          <p className="tiny muted">
-            Enviada el {formatDateTime(identity.created_at)}. No hace falta que la repitas.
-          </p>
+          <p className="tiny muted">{t.identitySentOn(formatWhen(t.locale, identity.created_at))}</p>
         ) : (
           <form action={submitIdentityAction} className="stack-sm" encType="multipart/form-data">
             <input type="hidden" name="clienteId" value={tenant.id} />
             <input type="hidden" name="token" value={token} />
             {identity?.status === "rejected" ? (
-              <Notice tone="warn" title="Revisión rechazada">
-                {identity.notes || "Vuelve a enviar las imágenes en buena calidad y con el documento completo."}
+              <Notice tone="warn" title={t.rejectedTitle}>
+                {identity.notes || t.rejectedDefault}
               </Notice>
             ) : null}
             <div className="field">
-              <label className="label" htmlFor="docType">Tipo de documento</label>
+              <label className="label" htmlFor="docType">{t.docType}</label>
               <select id="docType" name="docType" className="select" defaultValue="dni">
-                <option value="dni">DNI</option>
-                <option value="nie">NIE</option>
-                <option value="pasaporte">Pasaporte</option>
+                <option value="dni">{t.dni}</option>
+                <option value="nie">{t.nie}</option>
+                <option value="pasaporte">{t.passport}</option>
               </select>
             </div>
             <div className="field">
-              <label className="label" htmlFor="front">Anverso del documento</label>
+              <label className="label" htmlFor="front">{t.front}</label>
               <input id="front" name="front" type="file" accept="image/*" capture="environment" className="input" required />
             </div>
             <div className="field">
-              <label className="label" htmlFor="back">Reverso del documento</label>
+              <label className="label" htmlFor="back">{t.back}</label>
               <input id="back" name="back" type="file" accept="image/*" capture="environment" className="input" required />
             </div>
             <div className="field">
-              <label className="label" htmlFor="selfie">Selfie</label>
+              <label className="label" htmlFor="selfie">{t.selfie}</label>
               <input id="selfie" name="selfie" type="file" accept="image/*" capture="user" className="input" required />
-              <p className="hint">De frente, con buena luz y sin gafas de sol ni gorra.</p>
+              <p className="hint">{t.selfieHint}</p>
             </div>
             <label className="checkbox-row">
               <input type="checkbox" name="consent" required />
-              <span className="small">
-                Autorizo el tratamiento de estas imágenes únicamente para verificar mi identidad en este
-                contrato.
-              </span>
+              <span className="small">{t.identityConsent}</span>
             </label>
-            <SubmitButton className="btn btn-ghost" pendingLabel="Enviando…">Enviar documentación</SubmitButton>
+            <SubmitButton className="btn btn-ghost" pendingLabel={t.sending}>{t.sendIdentity}</SubmitButton>
           </form>
         )}
       </div>
 
       {isPdf ? (
         <div className="card" style={{ marginTop: 16 }}>
-          <p className="card-title" style={{ marginBottom: 10 }}>Documento a firmar</p>
+          <p className="card-title" style={{ marginBottom: 10 }}>{t.pdfTitle}</p>
           <iframe
             src={pdfUrl}
             title={contract.title}
@@ -295,13 +324,13 @@ export default async function FirmarPage({
           />
           <p className="tiny muted" style={{ marginTop: 10 }}>
             <a href={pdfUrl} target="_blank" rel="noopener noreferrer" className="link">
-              Abrir el PDF en una pestaña nueva ↗
+              {t.openPdf}
             </a>
           </p>
         </div>
       ) : (
         <details className="card" style={{ marginTop: 16 }}>
-          <summary style={{ cursor: "pointer", fontWeight: 650 }}>Leer el documento completo</summary>
+          <summary style={{ cursor: "pointer", fontWeight: 650 }}>{t.readDoc}</summary>
           <div className="doc-wrap" style={{ marginTop: 14, maxHeight: 620, overflow: "auto" }}>
             <div dangerouslySetInnerHTML={{ __html: html }} />
           </div>

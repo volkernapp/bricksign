@@ -3,6 +3,7 @@ import { verifyCadesSignature } from "./cades";
 import { newId, nowIso, one, run } from "./db";
 import { documentSignatureNames } from "./contract-doc";
 import { getContractType } from "./contracts";
+import { docLang, type DocLang } from "./doc-lang";
 import { baseDocument } from "./contract-service";
 import { getAppEnv, getAppOrigin } from "./env";
 import { sha256Hex } from "./hash";
@@ -564,21 +565,24 @@ export async function signAsParty(input: SignRequestInput): Promise<SignResult> 
  * Firma con el certificado del firmante (FNMT, DNIe u otro X.509)           *
  *                                                                          *
  * El firmante firma la carga canónica con AutoFirma (CAdES detached) y      *
- * sube el .sig. El servidor verifica la huella, la firma y el certificado,   *
- * y guarda el titular y el NIF junto a la evidencia. La cadena de confianza  *
- * (raíces FNMT/DNIe) no se valida aquí: se muestra el emisor tal cual.      *
+ * sube el .sig. El servidor verifica la huella, la firma, la cadena hasta    *
+ * una raíz FNMT/DNIe y la revocación (OCSP/CRL), pide un sello de tiempo a   *
+ * la TSA cualificada configurada y guarda el CMS resultante como CAdES-T.   *
  * ------------------------------------------------------------------------ */
 
 export interface CertificatePreparation {
   ok: boolean;
   error?: string;
   contractId?: string;
+  contractType?: string;
   contractTitle?: string;
   signerName?: string;
   signerDoc?: string | null;
   payload?: string;
   payloadHash?: string;
   docHash?: string;
+  /** Idioma elegido por las partes, para la interfaz de firma. */
+  language?: DocLang;
 }
 
 function certificatePayloadFields(input: {
@@ -613,6 +617,28 @@ function normalizeDoc(value: string | null | undefined): string {
 }
 
 /**
+ * Idioma guardado en el contrato de una solicitud, para títulos y metadatos.
+ * Cae en castellano si el enlace no existe o el documento es un PDF.
+ */
+export async function signatureRequestLanguage(
+  tenantId: string,
+  token: string,
+): Promise<DocLang> {
+  try {
+    const tenant = await getTenant(tenantId);
+    if (!tenant) return "es";
+    const db = tenantDb(tenant);
+    const request = await db.getSignatureRequestByToken(await sha256Hex(token));
+    if (!request) return "es";
+    const contract = await db.get(request.contract_id);
+    if (!contract || isUploadedContract(contract)) return "es";
+    return docLang(JSON.parse(contract.data) as Record<string, string>);
+  } catch {
+    return "es";
+  }
+}
+
+/**
  * Carga una solicitud pendiente y devuelve la carga exacta que el firmante debe
  * firmar con su certificado. Read-only: no marca nada como firmado.
  */
@@ -625,17 +651,27 @@ export async function prepareCertificateSigning(
   const db = tenantDb(tenant);
   const request = await db.getSignatureRequestByToken(await sha256Hex(token));
   if (!request) return { ok: false, error: "Enlace de firma no válido o ya utilizado." };
-  if (request.status === "signed") return { ok: false, error: "Este documento ya está firmado por ti." };
-  if (request.status !== "pending") {
-    return { ok: false, error: "Esta solicitud de firma ya no está activa. Pide un enlace nuevo." };
-  }
-  if (Date.parse(request.expires_at) < Date.now()) {
-    return { ok: false, error: "El enlace ha caducado. Pide uno nuevo." };
-  }
 
   const contract = await db.get(request.contract_id);
-  if (!contract) return { ok: false, error: "Contrato no encontrado." };
-  if (contract.immutable) return { ok: false, error: "Este contrato ya está cerrado." };
+  let language: DocLang = "es";
+  if (contract) {
+    try {
+      language = docLang(JSON.parse(contract.data) as Record<string, string>);
+    } catch {
+      language = "es";
+    }
+  }
+  if (!contract) return { ok: false, error: "Contrato no encontrado.", language };
+  if (request.status === "signed") {
+    return { ok: false, error: "Este documento ya está firmado por ti.", language };
+  }
+  if (request.status !== "pending") {
+    return { ok: false, error: "Esta solicitud de firma ya no está activa. Pide un enlace nuevo.", language };
+  }
+  if (Date.parse(request.expires_at) < Date.now()) {
+    return { ok: false, error: "El enlace ha caducado. Pide uno nuevo.", language };
+  }
+  if (contract.immutable) return { ok: false, error: "Este contrato ya está cerrado.", language };
 
   const queue = await db.listSignatureRequests(contract.id);
   const blocking = queue.find(
@@ -645,6 +681,7 @@ export async function prepareCertificateSigning(
     return {
       ok: false,
       error: `Firma en orden: antes debe firmar ${blocking.signer_name}. Tu enlace sigue siendo válido.`,
+      language,
     };
   }
 
@@ -653,6 +690,7 @@ export async function prepareCertificateSigning(
     return {
       ok: false,
       error: "El documento ha cambiado desde que se envió a firma. Pide al responsable que lo reenvíe.",
+      language,
     };
   }
 
@@ -672,12 +710,14 @@ export async function prepareCertificateSigning(
   return {
     ok: true,
     contractId: contract.id,
+    contractType: contract.type,
     contractTitle: contract.title,
     signerName: request.signer_name,
     signerDoc: request.signer_doc,
     payload,
     payloadHash: await sha256Hex(payload),
     docHash,
+    language,
   };
 }
 

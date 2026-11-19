@@ -3,10 +3,12 @@ import Link from "next/link";
 export function Logo({
   href = "/",
   sub = true,
+  tagline,
   className = "",
 }: {
   href?: string;
   sub?: boolean;
+  tagline?: string;
   className?: string;
 }) {
   return (
@@ -17,7 +19,9 @@ export function Logo({
         <span className="logo-word">
           Brick<em>Sign</em>
         </span>
-        {sub ? <span className="logo-sub">Portal de contratos inmobiliarios</span> : null}
+        {sub ? (
+          <span className="logo-sub">{tagline ?? "Portal de contratos inmobiliarios"}</span>
+        ) : null}
       </span>
     </Link>
   );
