@@ -2,6 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import {
   setAppEnv,
+  type AppEnv,
   type D1Database,
   type D1Result,
   type D1Statement,
@@ -91,8 +92,8 @@ function createTestFiles(): TestFiles {
 }
 
 /** Bindings en memoria para todo el proceso de la prueba. */
-export function useTestEnv(): { files: TestFiles } {
+export function useTestEnv(extra: Partial<AppEnv> = {}): { files: TestFiles } {
   const files = createTestFiles();
-  setAppEnv({ DB: createTestDb(), FILES: files });
+  setAppEnv({ DB: createTestDb(), FILES: files, ...extra });
   return { files };
 }
