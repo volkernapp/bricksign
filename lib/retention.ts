@@ -138,12 +138,48 @@ export async function runRetention(
         // The record is still removed below; the object is retried on the next pass.
       }
     }
+    // Identity images live under identity/<tenant>/<contract>/<check>/<side>.
+    // They expire with the rest of the expediente, so they are deleted in the
+    // same pass and with the same deadline as the contract.
+    const identityChecks = await db.listIdentityChecks(contract.id);
+    const identityKeys = identityChecks.flatMap((check) =>
+      [check.front_key, check.back_key, check.selfie_key].filter((key): key is string => Boolean(key)),
+    );
+    let identityFailed = false;
+    for (const key of identityKeys) {
+      try {
+        await removeDocument(key);
+      } catch {
+        identityFailed = true;
+      }
+    }
+    if (identityFailed) {
+      // Keep the contract so its object keys are not lost; the next pass retries.
+      result.kept += 1;
+      continue;
+    }
     await db.purge(contract.id);
     await run(
       `INSERT INTO retention_log (id, tenant_id, contract_id, type, title, years, reason, deleted_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [newId("ret"), tenant.id, contract.id, contract.type, contract.title, years, reason, nowIso()],
     );
+    if (identityKeys.length) {
+      await run(
+        `INSERT INTO retention_log (id, tenant_id, contract_id, type, title, years, reason, deleted_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          newId("ret"),
+          tenant.id,
+          contract.id,
+          "identidad",
+          `Imágenes de identidad · ${contract.title}`,
+          years,
+          `${reason} Se borran ${identityKeys.length} imágenes de identidad del expediente.`,
+          nowIso(),
+        ],
+      );
+    }
     await audit({
       tenantId: tenant.id,
       actorSub: options.actorSub ?? "system:retention",

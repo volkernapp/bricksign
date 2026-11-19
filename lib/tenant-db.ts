@@ -472,6 +472,7 @@ export class TenantDatabase {
     const exec = await this.getExecutor();
     await exec.run(`DELETE FROM ${this.signaturesTable} WHERE contract_id = ?`, [id]);
     await exec.run(`DELETE FROM ${this.requestsTable} WHERE contract_id = ?`, [id]);
+    await exec.run(`DELETE FROM ${this.identityTable} WHERE contract_id = ?`, [id]);
     await exec.run(`UPDATE ${this.contractsTable} SET immutable = 0 WHERE id = ?`, [id]);
     await exec.run(`DELETE FROM ${this.contractsTable} WHERE id = ?`, [id]);
   }
