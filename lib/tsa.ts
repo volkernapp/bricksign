@@ -15,7 +15,13 @@ import {
 
 import { getAppEnv } from "./env";
 import { TSA_ROOTS_PEM } from "./fnmt-trust";
-import { certificateFromPem, certificateLabel, ensureCryptoEngine, validateCertificateChain } from "./x509";
+import {
+  certificateFromPem,
+  certificateLabel,
+  ensureCryptoEngine,
+  resolveSignerCertificate,
+  validateCertificateChain,
+} from "./x509";
 
 /**
  * Sellado de tiempo RFC 3161 (CAdES-T).
@@ -109,12 +115,9 @@ export function timestampFailure(result: TimestampResult): string | null {
 }
 
 /** Pide un sello de tiempo cualificado para el valor de firma CAdES. */
-export async function requestTimestamp(
-  signatureValue: Uint8Array,
-  providedConfig?: TsaConfig | null,
-): Promise<TimestampResult> {
+export async function requestTimestamp(signatureValue: Uint8Array): Promise<TimestampResult> {
   ensureCryptoEngine();
-  const config = providedConfig === undefined ? await timestampConfig() : providedConfig;
+  const config = await timestampConfig();
   if (!config) {
     return {
       configured: false,
@@ -198,12 +201,13 @@ export async function requestTimestamp(
       throw new Error("El sello de tiempo no corresponde a esta firma.");
     }
 
-    // 2) Firma CMS del token.
+    // 2) Firma CMS del token. Con eContent TSTInfo, pkijs exige los datos
+    // detached (el valor de firma) y comprueba contra ellos la huella del
+    // TSTInfo antes de la firma CMS; la cadena se valida aparte, abajo.
     const tokenValid = await signedData.verify({
       signer: 0,
       checkChain: false,
       checkDate: tstInfo.genTime,
-      // TSTInfo cubre el valor de firma que se envió a sellar.
       data: bufferOf(signatureValue),
     });
     if (!tokenValid) throw new Error("La firma del token de tiempo no es válida.");
@@ -211,8 +215,12 @@ export async function requestTimestamp(
     const certificates = (signedData.certificates ?? []).filter(
       (item): item is Certificate => item instanceof Certificate,
     );
-    const tsaCertificate = certificates[0];
-    if (!tsaCertificate) throw new Error("El token de tiempo no incluye el certificado de la TSA.");
+    const tsaSigner = signedData.signerInfos[0];
+    if (!tsaSigner) throw new Error("El token de tiempo no tiene firmante.");
+    const tsaCertificate = await resolveSignerCertificate(certificates, tsaSigner.sid);
+    if (!tsaCertificate) {
+      throw new Error("El token de tiempo no incluye el certificado de la TSA que firma.");
+    }
 
     const notBefore = tsaCertificate.notBefore.value;
     const notAfter = tsaCertificate.notAfter.value;
@@ -230,10 +238,7 @@ export async function requestTimestamp(
     let tsaChainValid = false;
     try {
       const roots = TSA_ROOTS_PEM.map((item) => certificateFromPem(item.pem));
-      const chain = await validateCertificateChain(tsaCertificate, certificates, tstInfo.genTime, {
-        roots,
-        intermediates: certificates,
-      });
+      const chain = await validateCertificateChain(tsaCertificate, certificates, tstInfo.genTime, { roots });
       tsaChainValid = chain.ok;
     } catch {
       tsaChainValid = false;

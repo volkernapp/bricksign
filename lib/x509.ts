@@ -7,6 +7,7 @@ import {
   CryptoEngine,
   GeneralName,
   InfoAccess,
+  IssuerAndSerialNumber,
   OCSPRequest,
   OCSPResponse,
   getCrypto,
@@ -33,6 +34,7 @@ const OID_BASIC_CONSTRAINTS = "2.5.29.19";
 const OID_KEY_USAGE = "2.5.29.15";
 const OID_AIA = "1.3.6.1.5.5.7.1.1";
 const OID_CRL_DISTRIBUTION_POINTS = "2.5.29.31";
+const OID_DELTA_CRL = "2.5.29.27";
 
 const OID_OCSP = "1.3.6.1.5.5.7.48.1";
 const OID_CA_ISSUERS = "1.3.6.1.5.5.7.48.2";
@@ -172,22 +174,26 @@ function basicConstraints(cert: Certificate): { cA: boolean; pathLenConstraint?:
   }
 }
 
-/** Devuelve los bits de KeyUsage, índice 0 = digitalSignature. */
-function keyUsageBits(cert: Certificate): boolean[] | null {
+/**
+ * Bits de KeyUsage (índice 0 = digitalSignature, 5 = keyCertSign). Devuelve
+ * undefined si el certificado no trae la extensión y null si la trae pero no
+ * se puede leer: pkijs no la parsea, así que se lee el BIT STRING en crudo y
+ * una extensión ilegible se rechaza en `pathError`.
+ */
+function keyUsageBits(cert: Certificate): boolean[] | null | undefined {
   const extension = extensionOf(cert, OID_KEY_USAGE);
-  if (!extension) return null;
+  if (!extension) return undefined;
   try {
-    const parsed = extension.parsedValue as asn1js.BitString | undefined;
-    const bytes = parsed?.valueBlock?.valueHexView;
-    if (bytes && bytes.length) {
-      const bits: boolean[] = [];
-      for (const byte of bytes) for (let bit = 7; bit >= 0; bit -= 1) bits.push(((byte >> bit) & 1) === 1);
-      return bits;
-    }
+    const raw = asn1js.fromBER(extension.extnValue.valueBlock.valueHexView);
+    if (raw.offset === -1 || !(raw.result instanceof asn1js.BitString)) return null;
+    const bytes = raw.result.valueBlock.valueHexView;
+    if (!bytes?.length) return null;
+    const bits: boolean[] = [];
+    for (const byte of bytes) for (let bit = 7; bit >= 0; bit -= 1) bits.push(((byte >> bit) & 1) === 1);
+    return bits;
   } catch {
-    // Sin extensión legible: se acepta y se deja que la cadena decida.
+    return null;
   }
-  return null;
 }
 
 function generalNameUri(name: GeneralName): string | null {
@@ -288,6 +294,36 @@ function sameIssuer(child: Certificate, issuer: Certificate): boolean {
   }
 }
 
+/**
+ * Resuelve el certificado del firmante a partir del SID del CMS: emisor y
+ * número de serie, o identificador de clave (SHA-1 de la clave pública).
+ * Devuelve undefined si el certificado no está en la firma; nunca se cae al
+ * primer certificado incluido, que puede ser otro.
+ */
+export async function resolveSignerCertificate(
+  certificates: Certificate[],
+  sid: IssuerAndSerialNumber | asn1js.OctetString,
+): Promise<Certificate | undefined> {
+  if (sid instanceof IssuerAndSerialNumber) {
+    const serial = sid.serialNumber.valueBlock.toString();
+    return certificates.find(
+      (cert) => cert.issuer.isEqual(sid.issuer) && cert.serialNumber.valueBlock.toString() === serial,
+    );
+  }
+  const keyId = sid.valueBlock.valueHexView;
+  if (!keyId?.length) return undefined;
+  for (const cert of certificates) {
+    const digest = new Uint8Array(
+      await crypto.subtle.digest(
+        "SHA-1",
+        bufferOf(cert.subjectPublicKeyInfo.subjectPublicKey.valueBlock.valueHexView),
+      ),
+    );
+    if (sameBytes(digest, keyId)) return cert;
+  }
+  return undefined;
+}
+
 async function fetchIssuerViaAia(cert: Certificate): Promise<Certificate | null> {
   for (const url of urlsFor(cert, OID_CA_ISSUERS)) {
     try {
@@ -323,10 +359,18 @@ function pathError(chain: Certificate[], checkDate: Date): string | null {
       return `El certificado «${label}» no está marcado como autoridad de certificación.`;
     }
     const usage = keyUsageBits(cert);
+    if (usage === null) {
+      return `El certificado «${label}» tiene una extensión KeyUsage ilegible.`;
+    }
     if (usage && !usage[5]) {
       return `El certificado «${label}» no tiene permiso para firmar certificados.`;
     }
-    if (typeof constraints.pathLenConstraint === "number" && index - 1 > constraints.pathLenConstraint) {
+    // pathLenConstraint cuenta las CA intermedias que siguen a este
+    // certificado, sin contar la raíz ni el firmante.
+    if (
+      typeof constraints.pathLenConstraint === "number" &&
+      chain.length - index - 2 > constraints.pathLenConstraint
+    ) {
       return `La cadena supera la longitud permitida por «${label}».`;
     }
   }
@@ -483,15 +527,19 @@ async function ocspStatus(cert: Certificate, issuer: Certificate): Promise<
       }
       if (!verified) throw new Error("La firma de la respuesta OCSP no es válida.");
 
-      const single = basic.tbsResponseData.responses[0];
-      if (!single) throw new Error("La respuesta OCSP no contiene estado.");
+      // Se comprueba la frescura de todas las respuestas: la que se acabe
+      // leyendo para este certificado puede no ser la primera del lote.
+      const singles = basic.tbsResponseData.responses;
+      if (!singles.length) throw new Error("La respuesta OCSP no contiene estado.");
       const now = Date.now();
-      if (single.thisUpdate.getTime() > now + CLOCK_SKEW_MS) {
-        throw new Error("La respuesta OCSP tiene fecha futura.");
-      }
-      if (!single.nextUpdate) throw new Error("La respuesta OCSP no indica caducidad.");
-      if (single.nextUpdate.getTime() < now - CLOCK_SKEW_MS) {
-        throw new Error("La respuesta OCSP está caducada.");
+      for (const single of singles) {
+        if (single.thisUpdate.getTime() > now + CLOCK_SKEW_MS) {
+          throw new Error("La respuesta OCSP tiene fecha futura.");
+        }
+        if (!single.nextUpdate) throw new Error("La respuesta OCSP no indica caducidad.");
+        if (single.nextUpdate.getTime() < now - CLOCK_SKEW_MS) {
+          throw new Error("La respuesta OCSP está caducada.");
+        }
       }
 
       const status = await basic.getCertificateStatus(cert, issuer);
@@ -524,6 +572,14 @@ async function crlStatus(cert: Certificate, issuer: Certificate): Promise<
       if (!crl.issuer.isEqual(issuer.subject)) throw new Error("La CRL no la emitió el emisor del certificado.");
       const verified = await crl.verify({ issuerCertificate: issuer });
       if (!verified) throw new Error("La firma de la CRL no es válida.");
+      // Una CRL incremental solo cubre los cambios de la base: aceptarla como
+      // CRL completa dejaría pasar un certificado revocado.
+      if (crl.crlExtensions?.extensions.some((extension) => extension.extnID === OID_DELTA_CRL)) {
+        throw new Error("La CRL es incremental (delta CRL): no acredita el estado completo.");
+      }
+      if (crl.thisUpdate.value.getTime() > Date.now() + CLOCK_SKEW_MS) {
+        throw new Error("La CRL tiene fecha de emisión futura.");
+      }
       const next = crl.nextUpdate?.value;
       if (!next) throw new Error("La CRL no indica caducidad.");
       if (next.getTime() < Date.now() - CLOCK_SKEW_MS) throw new Error("La CRL está caducada.");
