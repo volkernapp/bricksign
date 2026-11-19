@@ -1,19 +1,20 @@
 import * as asn1js from "asn1js";
 import { Certificate, ContentInfo, SignedData } from "pkijs";
 
+import { checkChainRevocation, validateCertificateChain } from "./x509";
+
 /**
- * Verificación de firmas CAdES (PKCS#7) hechas con el certificado del firmante:
- * FNMT, DNIe o cualquier certificado X.509. Se usa la firma *detached* que
- * produce AutoFirma: el documento viaja aparte y la firma cubre su contenido.
+ * Verificación de firmas CAdES (PKCS#7) hechas con el certificado del firmante
+ * FNMT o DNIe. Se usa la firma *detached* que produce AutoFirma: el documento
+ * viaja aparte y la firma cubre su contenido.
  *
  * Lo que se comprueba aquí, en servidor y sin secretos:
  *  - que el `messageDigest` firmado coincide con el hash de la carga;
  *  - que la firma criptográfica del firmante valida con su clave pública;
  *  - quién es el titular (CN y NIF del atributo serialNumber);
- *  - vigencia del certificado en el momento de la firma.
- *
- * La cadena de confianza (raíces de la FNMT / DNIe) no se valida aquí: el
- * resultado incluye emisor y fechas para que el justificante lo muestre tal cual.
+ *  - vigencia del certificado en el momento de la firma;
+ *  - que la cadena encadena hasta una raíz FNMT/DNIe incrustada;
+ *  - que ni el firmante ni las CA intermedias están revocados (OCSP o CRL).
  */
 
 const OID_DIGEST = {
@@ -42,6 +43,10 @@ const OID_ORG = "2.5.4.10";
 export interface CadesResult {
   ok: boolean;
   error?: string;
+  /** Cadena validada hasta una raíz FNMT/DNIe. */
+  chain?: { valid: boolean; root?: string; length: number };
+  /** Resultado de la comprobación de revocación. */
+  revocation?: { method: string; checked_at: string };
   /** Nombre del titular tal y como figura en el certificado. */
   subject?: string;
   /** NIF/NIE del atributo serialNumber de los certificados españoles. */
@@ -58,12 +63,18 @@ export interface CadesResult {
   timestamped?: boolean;
 }
 
-function base64ToBytes(input: string): Uint8Array {
+export function base64ToBytes(input: string): Uint8Array {
   const body = input.replace(/\s+/g, "").replace(/-/g, "+").replace(/_/g, "/");
   const binary = atob(body.padEnd(Math.ceil(body.length / 4) * 4, "="));
   const bytes = new Uint8Array(binary.length);
   for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
   return bytes;
+}
+
+export function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
 }
 
 function bufferOf(bytes: Uint8Array): ArrayBuffer {
@@ -99,6 +110,8 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
 export async function verifyCadesSignature(input: {
   signatureBase64: string;
   payload: string;
+  /** Permite omitir cadena y revocación al revalidar una firma ya comprobada. */
+  checkTrust?: boolean;
 }): Promise<CadesResult> {
   let signedData: SignedData;
   try {
@@ -209,6 +222,19 @@ export async function verifyCadesSignature(input: {
     return { ok: false, error: "El certificado del firmante ha caducado." };
   }
 
+  // 4) Cadena de confianza y revocación contra las raíces FNMT/DNIe.
+  const trust =
+    input.checkTrust === false
+      ? null
+      : await validateCertificateChain(certificate, certificates, signedAt);
+  if (trust && !trust.ok) {
+    return { ok: false, error: trust.error ?? "La cadena del certificado no es de confianza." };
+  }
+  const revocation = trust?.chain ? await checkChainRevocation(trust.chain) : null;
+  if (revocation && !revocation.ok) {
+    return { ok: false, error: revocation.error ?? "No se pudo comprobar la revocación del certificado." };
+  }
+
   const timestamped = (signer.unsignedAttrs?.attributes ?? []).some(
     (item) => item.type === OID_TIMESTAMP_TOKEN,
   );
@@ -229,5 +255,11 @@ export async function verifyCadesSignature(input: {
     digest: digestAlg,
     algorithm: signatureKeyOid === OID_RSA ? "RSA" : "ECDSA",
     timestamped,
+    chain: trust
+      ? { valid: true, root: trust.rootLabel, length: trust.chain?.length ?? 1 }
+      : undefined,
+    revocation: revocation
+      ? { method: revocation.method ?? "OCSP", checked_at: revocation.checkedAt ?? new Date().toISOString() }
+      : undefined,
   };
 }

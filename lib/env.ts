@@ -47,6 +47,12 @@ export type AppEnv = {
   SIGNING_PRIVATE_KEY?: string;
   /** Comma separated emails allowed into /sadmin. */
   SUPERADMIN_EMAILS?: string;
+  /** TSA cualificada RFC 3161 (p. ej. https://api.mensatek.com/tsaFNMT). */
+  TSA_URL?: string;
+  TSA_USERNAME?: string;
+  TSA_PASSWORD?: string;
+  /** Alternativa a usuario/contraseña: token Bearer de la TSA. */
+  TSA_TOKEN?: string;
   /** Bearer token the external scheduler sends to /api/internal/norm-watch. */
   NORM_WATCH_TOKEN?: string;
 };
@@ -59,6 +65,10 @@ const FALLBACK_KEYS = [
   "SIGNING_PRIVATE_KEY",
   "SUPERADMIN_EMAILS",
   "NORM_WATCH_TOKEN",
+  "TSA_URL",
+  "TSA_USERNAME",
+  "TSA_PASSWORD",
+  "TSA_TOKEN",
 ] as const;
 
 let cachedEnv: AppEnv | null = null;

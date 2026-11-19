@@ -1,5 +1,5 @@
 import { audit } from "./audit";
-import { verifyCadesSignature } from "./cades";
+import { base64ToBytes as decodeBase64, bytesToBase64, verifyCadesSignature } from "./cades";
 import { newId, nowIso, one, run } from "./db";
 import { documentSignatureNames } from "./contract-doc";
 import { getContractType } from "./contracts";
@@ -11,6 +11,7 @@ import { contractEmailHtml, mailjetConfig, sendEmail } from "./mailjet";
 import { SIGN_COPY } from "./sign-ui";
 import { getTenant, tenantDb, type TenantRow } from "./tenants";
 import { isUploadedContract, uploadedSigners, type ContractRow } from "./tenant-db";
+import { attachTimestamp, requestTimestamp, timestampConfig } from "./tsa";
 import { emitWebhook } from "./webhooks";
 
 /**
@@ -600,6 +601,8 @@ export interface CertificatePreparation {
   docHash?: string;
   /** Idioma elegido por las partes, para la interfaz de firma. */
   language?: DocLang;
+  /** Hay TSA cualificada configurada para emitir CAdES-T. */
+  timestampReady?: boolean;
 }
 
 function certificatePayloadFields(input: {
@@ -735,6 +738,7 @@ export async function prepareCertificateSigning(
     payloadHash: await sha256Hex(payload),
     docHash,
     language,
+    timestampReady: Boolean(await timestampConfig()),
   };
 }
 
@@ -793,6 +797,53 @@ export async function signAsPartyWithCertificate(
   const contract = await db.get(request.contract_id);
   if (!contract) return { ok: false, error: "Contrato no encontrado." };
 
+  // Sello de tiempo cualificado (CAdES-T). Si hay TSA configurada, un fallo
+  // impide firmar: no se degrada en silencio a CAdES-BES.
+  let storedSignatureBase64 = input.signatureBase64;
+  let timestampMeta: {
+    tsa: string;
+    time: string;
+    serial: string;
+    policy: string;
+    chain_valid: boolean;
+  } | null = null;
+  let timestampError: string | null = null;
+
+  const timestamp = await requestTimestamp(decodeBase64(input.signatureBase64));
+  if (timestamp.ok && timestamp.tokenDer) {
+    try {
+      const stamped = attachTimestamp(decodeBase64(input.signatureBase64), timestamp.tokenDer);
+      const recheck = await verifyCadesSignature({
+        signatureBase64: bytesToBase64(stamped),
+        payload: prepared.payload,
+        checkTrust: false,
+      });
+      if (!recheck.ok) throw new Error(recheck.error ?? "La firma con sello no revalida.");
+      storedSignatureBase64 = bytesToBase64(stamped);
+      timestampMeta = {
+        tsa: timestamp.tsa ?? "TSA cualificada",
+        time: timestamp.time ?? nowIso(),
+        serial: timestamp.serial ?? "",
+        policy: timestamp.policy ?? "",
+        chain_valid: timestamp.tsaChainValid ?? false,
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        error: `No se pudo incorporar el sello de tiempo a la firma: ${
+          error instanceof Error ? error.message : "error desconocido"
+        }`,
+      };
+    }
+  } else if (timestamp.configured) {
+    return {
+      ok: false,
+      error: `No se pudo obtener el sello de tiempo cualificado: ${timestamp.error ?? "error de la TSA"}`,
+    };
+  } else {
+    timestampError = timestamp.error ?? "TSA cualificada no configurada.";
+  }
+
   const signedAt = verification.signedAt ?? nowIso();
   await db.addSignature({
     id: newId("sig"),
@@ -811,7 +862,7 @@ export async function signAsPartyWithCertificate(
       digest: verification.digest,
       algorithm: verification.algorithm,
       payload: prepared.payload,
-      signature_base64: input.signatureBase64,
+      signature_base64: storedSignatureBase64,
       certificate: {
         subject: verification.subject,
         nif: verification.nif,
@@ -821,7 +872,11 @@ export async function signAsPartyWithCertificate(
         not_before: verification.notBefore,
         not_after: verification.notAfter,
       },
-      timestamped: verification.timestamped ?? false,
+      timestamped: Boolean(timestampMeta),
+      timestamp: timestampMeta,
+      timestamp_error: timestampError,
+      chain: verification.chain ?? null,
+      revocation: verification.revocation ?? null,
       signing_time: verification.signedAt,
       ip: input.ip,
       user_agent: input.userAgent,
@@ -867,7 +922,8 @@ export async function signAsPartyWithCertificate(
       signer: request.signer_name,
       method: "certificate_cades",
       nif: verification.nif ?? null,
-      timestamped: verification.timestamped ?? false,
+      timestamped: Boolean(timestampMeta),
+      tsa: timestampMeta?.tsa ?? null,
     },
   });
 

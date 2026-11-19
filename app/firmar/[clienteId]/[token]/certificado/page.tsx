@@ -74,6 +74,14 @@ export default async function CertificateSignPage({
         </div>
       ) : null}
 
+      {prepared.timestampReady === false ? (
+        <div style={{ marginBottom: 14 }}>
+          <Notice tone="warn" title={t.tsaTitle}>
+            {t.tsaText}
+          </Notice>
+        </div>
+      ) : null}
+
       <div className="card" style={{ marginBottom: 16 }}>
         <p className="eyebrow">{t.certEyebrow}</p>
         <h1 style={{ fontSize: "1.4rem", margin: "6px 0 10px" }}>{t.certHeading}</h1>
