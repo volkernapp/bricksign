@@ -8,6 +8,7 @@ import {
   validateContract,
   type ContractTypeDef,
 } from "./contracts";
+import { DOC_LANG_FIELD } from "./doc-lang";
 import { sha256HexFromBytes } from "./hash";
 import { readDocument } from "./documents";
 import { getAppOrigin } from "./env";
@@ -169,6 +170,17 @@ export async function renderContract(
   return { html, docHash: base.docHash, values: base.values, type: base.type };
 }
 
+/**
+ * Los contratos anteriores a la elección de idioma y las llamadas API que no
+ * envían el campo se guardan como castellano. Añadir la clave no cambia el
+ * HTML de la rama española, así que su huella permanece igual.
+ */
+function withDefaultLanguage(values: Record<string, string>): Record<string, string> {
+  return values[DOC_LANG_FIELD]?.trim()
+    ? values
+    : { ...values, [DOC_LANG_FIELD]: "Castellano" };
+}
+
 export interface CreateDraftResult {
   ok: boolean;
   contractId?: string;
@@ -187,7 +199,7 @@ export async function createDraft(input: {
   const type = getContractType(input.typeId);
   if (!type) return { ok: false, error: "Modelo de contrato no válido." };
 
-  const values = normalizeValues(input.data);
+  const values = withDefaultLanguage(normalizeValues(input.data));
   const validation = validateContract(type, values);
   if (!validation.valid) {
     return { ok: false, error: "Revisa los campos marcados en rojo.", errors: validation.errors };
@@ -253,7 +265,7 @@ export async function updateDraft(input: {
   if (!type || type.id !== input.contract.type) {
     return { ok: false, error: "El modelo no coincide con el contrato." };
   }
-  const values = normalizeValues(input.data);
+  const values = withDefaultLanguage(normalizeValues(input.data));
   const validation = validateContract(type, values);
   if (!validation.valid) {
     return { ok: false, error: "Revisa los campos marcados en rojo.", errors: validation.errors };

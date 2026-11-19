@@ -1,3 +1,4 @@
+import { DOC_LANG_FIELD, DOC_LANG_OPTIONS } from "./doc-lang";
 import type { ContractTypeId } from "./tenant-db";
 import { getVariante, VARIANTES_LIST } from "./variantes";
 
@@ -584,6 +585,15 @@ const TERRITORIO_SECTION: SectionDef = {
       required: true,
       options: ["Sí, en vigor", "En trámite", "No dispongo", "No aplica en este territorio"],
       help: "Se comprueba contra la normativa de la comunidad elegida.",
+    },
+    {
+      name: DOC_LANG_FIELD,
+      label: "Idioma del contrato y de la firma",
+      type: "select",
+      required: false,
+      options: [...DOC_LANG_OPTIONS],
+      help: "El documento y la interfaz de firma se muestran en este idioma. Si no se elige, se usa castellano. La huella SHA-256 se calcula sobre el texto del idioma elegido.",
+      colSpan: 2,
     },
   ],
 };

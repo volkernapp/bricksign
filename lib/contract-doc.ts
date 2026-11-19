@@ -4,9 +4,191 @@ import {
   longDate,
   type ContractTypeDef,
 } from "./contracts";
+import {
+  arrasClausesCa,
+  encargoClausesCa,
+  habitacionClausesCa,
+  propertyDescriptionCa,
+  roomDescriptionCa,
+  temporalClausesCa,
+  viviendaClausesCa,
+} from "./contract-doc-ca";
+import {
+  arrasClausesEn,
+  encargoClausesEn,
+  habitacionClausesEn,
+  propertyDescriptionEn,
+  roomDescriptionEn,
+  temporalClausesEn,
+  viviendaClausesEn,
+} from "./contract-doc-en";
+import { longDateFor } from "./contract-doc-kit";
+import { comunidadLabel, docLang, docTitle, type DocLang } from "./doc-lang";
+import { localizePhrase } from "./doc-values";
+import { TERMS } from "./i18n-terms";
 import type { SignatureRow } from "./tenant-db";
 import type { TenantRow } from "./tenants";
 import { getVariante } from "./variantes";
+
+const SHELL = {
+  es: {
+    reference: "Referencia:",
+    generated: "Fecha de generación:",
+    place: "Lugar:",
+    reunited: "Reunidos",
+    intro: (place: string, date: string) => `En ${place}, a ${date}, comparecen:`,
+    intervene:
+      "Las partes se reconocen mutuamente capacidad legal suficiente para contratar y obligarse, y así lo manifiestan, y convienen las siguientes",
+    stipulations: "Estipulaciones",
+    expositiva: "Expositiva",
+    property: "Inmueble",
+    roomProperty: "Vivienda y habitación",
+    territoryNumber: "Autonómica",
+    territoryTitle: (name: string) => `Régimen aplicable en ${name}`,
+    additionalNumber: "Adicional",
+    additionalTitle: "Cláusulas adicionales pactadas",
+    annexLegal: "Anexo · Normativa de referencia",
+    legalNote:
+      "Textos consolidados disponibles en el Boletín Oficial del Estado (www.boe.es). BrickSign incorpora las referencias normativas y mantiene el texto actualizado; el documento debe revisarse por un profesional cuando el caso lo requiera.",
+    signatures: "Firmas",
+    signatureIntro:
+      "Y en prueba de conformidad, las partes firman el presente documento por medios electrónicos, en el lugar y fecha indicados.",
+    sealTitle: "Sello de firma electrónica BrickSign",
+    sealBody: (code: string, url: string, kid: string) =>
+      `<p>Código de verificación: <strong>${esc(code)}</strong> · Verificable en ${esc(url)}</p>
+    <p>Firma electrónica avanzada (art. 26 eIDAS) generada por la plataforma con criptografía ECDSA P-256 sobre la huella SHA-256 del documento, cadena de firmas y marca de tiempo. Clave pública de firma: <code>${esc(kid)}</code>. La huella y las firmas pueden comprobarse en el enlace de verificación; cualquier cambio en el documento invalida el sello.</p>`,
+    footerGenerated: (tenantName: string, contractId: string) =>
+      `Documento generado con BrickSign · ${esc(tenantName)} · ${esc(contractId)}`,
+    footerHash:
+      "Huella de integridad del documento calculada con SHA-256. Cualquier modificación posterior invalida la firma.",
+  },
+  ca: {
+    reference: "Referència:",
+    generated: "Data de generació:",
+    place: "Lloc:",
+    reunited: "Reunits",
+    intro: (place: string, date: string) => `A ${place}, el ${date}, compareixen:`,
+    intervene:
+      "Les parts es reconeixen mútuament capacitat legal suficient per contractar i obligar-se, i així ho manifesten, i convinguen les estipulacions següents",
+    stipulations: "Estipulacions",
+    expositiva: "Expositiva",
+    property: "Immoble",
+    roomProperty: "Habitatge i habitació",
+    territoryNumber: "Autonòmica",
+    territoryTitle: (name: string) => `Règim aplicable a ${name}`,
+    additionalNumber: "Addicional",
+    additionalTitle: "Clàusules addicionals pactades",
+    annexLegal: "Annex · Normativa de referència",
+    legalNote:
+      "Textos consolidats disponibles al Butlletí Oficial de l'Estat (www.boe.es). BrickSign incorpora les referències normatives i manté el text actualitzat; el document ha de ser revisat per un professional quan el cas ho requereixi.",
+    signatures: "Signatures",
+    signatureIntro:
+      "I en prova de conformitat, les parts signen aquest document per mitjans electrònics, al lloc i la data indicats.",
+    sealTitle: "Segell de signatura electrònica BrickSign",
+    sealBody: (code: string, url: string, kid: string) =>
+      `<p>Codi de verificació: <strong>${esc(code)}</strong> · Verificable a ${esc(url)}</p>
+    <p>Signatura electrònica avançada (art. 26 eIDAS) generada per la plataforma amb criptografia ECDSA P-256 sobre l'empremta SHA-256 del document, la cadena de signatures i la marca de temps. Clau pública de signatura: <code>${esc(kid)}</code>. L'empremta i les signatures es poden comprovar a l'enllaç de verificació; qualsevol canvi al document invalida el segell.</p>`,
+    footerGenerated: (tenantName: string, contractId: string) =>
+      `Document generat amb BrickSign · ${esc(tenantName)} · ${esc(contractId)}`,
+    footerHash:
+      "Empremta d'integritat del document calculada amb SHA-256. Qualsevol modificació posterior invalida la signatura.",
+  },
+  en: {
+    reference: "Reference:",
+    generated: "Generated on:",
+    place: "Place:",
+    reunited: "Appearing",
+    intro: (place: string, date: string) => `In ${place}, on ${date}, the following appear:`,
+    intervene:
+      "The parties mutually recognise that they have sufficient legal capacity to contract and be bound, and so declare, and agree as follows",
+    stipulations: "Stipulations",
+    expositiva: "Recital",
+    property: "Property",
+    roomProperty: "Dwelling and room",
+    territoryNumber: "Regional",
+    territoryTitle: (name: string) => `Rules applicable in ${name}`,
+    additionalNumber: "Additional",
+    additionalTitle: "Additional agreed clauses",
+    annexLegal: "Annex · Legal references",
+    legalNote:
+      "Consolidated texts are available from the Spanish Official State Gazette (www.boe.es). BrickSign includes the legal references and keeps the text up to date; the document should be reviewed by a professional where the case requires it.",
+    signatures: "Signatures",
+    signatureIntro:
+      "In witness whereof, the parties sign this document electronically at the place and date indicated.",
+    sealTitle: "BrickSign electronic signature seal",
+    sealBody: (code: string, url: string, kid: string) =>
+      `<p>Verification code: <strong>${esc(code)}</strong> · Verifiable at ${esc(url)}</p>
+    <p>Advanced electronic signature (art. 26 eIDAS) generated by the platform using ECDSA P-256 cryptography over the SHA-256 fingerprint of the document, the signature chain and the timestamp. Signing public key: <code>${esc(kid)}</code>. The fingerprint and signatures can be checked at the verification link; any change to the document invalidates the seal.</p>`,
+    footerGenerated: (tenantName: string, contractId: string) =>
+      `Document generated with BrickSign · ${esc(tenantName)} · ${esc(contractId)}`,
+    footerHash:
+      "Document integrity fingerprint calculated with SHA-256. Any subsequent modification invalidates the signature.",
+  },
+} as const;
+
+const PARTY_COPY = {
+  es: {
+    nif: `con ${TERMS.es.nif}`,
+    address: "con domicilio en",
+    phone: ", teléfono",
+    email: ", y correo electrónico",
+  },
+  ca: {
+    nif: `amb ${TERMS.ca.nif}`,
+    address: "amb domicili a",
+    phone: ", telèfon",
+    email: ", i correu electrònic",
+  },
+  en: {
+    nif: `with ${TERMS.en.nif}`,
+    address: "resident at",
+    phone: ", telephone",
+    email: ", and email",
+  },
+} as const;
+
+const ROLE_LABEL: Record<Exclude<DocLang, "es">, Record<string, string>> = {
+  ca: {
+    "Arrendador/a": "Arrendador/a",
+    "Arrendatario/a": "Arrendatari/ària",
+    "Segundo arrendatario/a": "Segon arrendatari/ària",
+    "Vendedor/a": "Venedor/a",
+    "Comprador/a": "Comprador/a",
+    "Propietario/a": "Propietari/ària",
+    "El avalista": "L'avalista",
+    "El testigo/a": "El testimoni",
+    "El arrendador/a": "L'arrendador/a",
+    "El arrendatario/a": "L'arrendatari/ària",
+    "El segundo arrendatario/a": "El segon arrendatari/ària",
+    "El vendedor/a": "El venedor/a",
+    "El comprador/a": "El comprador/a",
+    "Por la agencia": "Per l'agència",
+    "El propietario/a": "El propietari/ària",
+    Agencia: "Agència",
+  },
+  en: {
+    "Arrendador/a": "Landlord",
+    "Arrendatario/a": "Tenant",
+    "Segundo arrendatario/a": "Second tenant",
+    "Vendedor/a": "Seller",
+    "Comprador/a": "Purchaser",
+    "Propietario/a": "Owner",
+    "El avalista": "Guarantor",
+    "El testigo/a": "Witness",
+    "El arrendador/a": "The landlord",
+    "El arrendatario/a": "The tenant",
+    "El segundo arrendatario/a": "The second tenant",
+    "El vendedor/a": "The seller",
+    "El comprador/a": "The purchaser",
+    "Por la agencia": "For the agency",
+    "El propietario/a": "The owner",
+    Agencia: "Agency",
+  },
+};
+
+function roleLabel(lang: Exclude<DocLang, "es">, role: string): string {
+  return ROLE_LABEL[lang][role] ?? role;
+}
 
 function esc(value: string | undefined | null): string {
   if (!value) return "________";
@@ -588,59 +770,270 @@ function signatureBlock(
     </div>`;
 }
 
+function partiesBlockIntl(
+  values: Record<string, string>,
+  rows: Array<[string, string[]]>,
+  lang: Exclude<DocLang, "es">,
+): string {
+  const copy = PARTY_COPY[lang];
+  return rows
+    .map(([label, fields]) => {
+      const [nameKey, nifKey, domicileKey, contactKey] = fields;
+      const name = values[nameKey];
+      const nif = values[nifKey];
+      const domicile = values[domicileKey];
+      const contact = values[contactKey] ?? "";
+      const prefix = nameKey.split("_")[0];
+      const marital = values[`${prefix}_estado_civil`];
+      const phone = values[`${prefix}_telefono`];
+      return `
+        <div class="party">
+          <p class="party-role">${esc(roleLabel(lang, label))}</p>
+          <p><strong>${esc(name || "________________")}</strong>, ${copy.nif} ${esc(nif || "____________")},
+          ${marital ? `${esc(marital)}, ` : ""}
+          ${copy.address} ${esc(domicile || "________________________________")}${
+            phone ? `${copy.phone} ${esc(phone)}` : ""
+          }${contact ? `${copy.email} ${esc(contact)}` : ""}.</p>
+        </div>`;
+    })
+    .join("");
+}
+
+function signatureBlockIntl(
+  role: string,
+  name: string | undefined,
+  nif: string | undefined,
+  signatures: SignatureRow[],
+  lang: Exclude<DocLang, "es">,
+): string {
+  const signature = signatures.find((sig) => sig.signer_name && name && sig.signer_name === name);
+  const locale = lang === "ca" ? "ca-ES" : "en-GB";
+  const copy = {
+    signed: TERMS[lang].signed,
+    fingerprint: TERMS[lang].fingerprintSha256,
+    chain: lang === "ca" ? "Hash encadenat" : "Chained hash",
+    pending: lang === "ca" ? "Pendent de signatura" : "Pending signature",
+    role: roleLabel(lang, role),
+    nif: TERMS[lang].nif,
+    caption: TERMS[lang].signature,
+  };
+  const evidence = signature
+    ? `<p class="sig-evidence">${copy.signed} · ${esc(signature.provider)}${
+        signature.completed_at ? ` · ${new Date(signature.completed_at).toLocaleString(locale)}` : ""
+      }<br/>${copy.fingerprint}: <code>${esc(signature.doc_hash.slice(0, 32))}…</code><br/>${copy.chain}: <code>${
+        signature.hash ? esc(signature.hash.slice(0, 32)) : "—"
+      }…</code></p>`
+    : `<p class="sig-evidence muted">${copy.pending}</p>`;
+  return `
+    <div class="signature">
+      <p class="sig-role">${esc(copy.role)}</p>
+      <p class="sig-name">${esc(name || "____________________________")}</p>
+      <p class="sig-nif">${copy.nif} ${esc(nif || "____________")}</p>
+      <div class="sig-line"></div>
+      <p class="sig-caption">${copy.caption}</p>
+      ${evidence}
+    </div>`;
+}
+
+function rgpdAnnexIntl(
+  tenant: TenantRow,
+  lang: Exclude<DocLang, "es">,
+): string {
+  const company = tenant.legal_name || tenant.name;
+  const cif = tenant.cif || "___________";
+  const address = tenant.address || "________________________";
+  const email = tenant.email || "___________";
+  if (lang === "ca") {
+    return `
+  <section class="annex">
+    <h3>Annex I · Informació sobre protecció de dades (RGPD)</h3>
+    <p><strong>Responsable del tractament:</strong> ${company}, amb CIF ${cif} i domicili a ${address}. Correu de contacte: ${email}.</p>
+    <p><strong>Finalitat:</strong> gestió del present contracte, comunicació entre les parts, compliment d'obligacions legals (fiscals, registrals i de dipòsit de fiança) i, si escau, reclamació de quantitats.</p>
+    <p><strong>Base jurídica:</strong> execució del contracte (art. 6.1.b RGPD) i compliment d'obligacions legals (art. 6.1.c RGPD).</p>
+    <p><strong>Conservació:</strong> durant la vigència del contracte i els terminis legals de prescripció (6 anys a efectes mercantils i fiscals; 5 anys per a accions personals).</p>
+    <p><strong>Destinataris:</strong> administracions públiques competents, entitats bancàries per al cobrament, notaria i registre quan escaigui, i proveïdors tecnològics que actuen com a encarregats del tractament amb les garanties de l'art. 28 RGPD.</p>
+    <p><strong>Drets:</strong> accés, rectificació, supressió, oposició, limitació i portabilitat, escrivint a ${email}, així com reclamació davant l'Agència Espanyola de Protecció de Dades (www.aepd.es).</p>
+    <p>L'arrendatari/comprador/propietari autoritza l'enviament de comunicacions relacionades amb el contracte per mitjans electrònics i la signatura electrònica d'aquest.</p>
+  </section>`;
+  }
+  return `
+  <section class="annex">
+    <h3>Annex I · Data protection information (GDPR)</h3>
+    <p><strong>Data controller:</strong> ${company}, with Spanish tax ID (CIF) ${cif} and address at ${address}. Contact email: ${email}.</p>
+    <p><strong>Purpose:</strong> management of this agreement, communication between the parties, compliance with legal obligations (tax, registry and deposit of security deposits) and, where applicable, recovery of sums due.</p>
+    <p><strong>Legal basis:</strong> performance of the agreement (art. 6.1.b GDPR) and compliance with legal obligations (art. 6.1.c GDPR).</p>
+    <p><strong>Retention:</strong> for the term of the agreement and the legal limitation periods (6 years for commercial and tax purposes; 5 years for personal actions).</p>
+    <p><strong>Recipients:</strong> competent public authorities, banks for collection, notary and land registry where applicable, and technology providers acting as data processors with the safeguards of art. 28 GDPR.</p>
+    <p><strong>Rights:</strong> access, rectification, erasure, objection, restriction and portability, by writing to ${email}, and the right to complain to the Spanish Data Protection Agency (www.aepd.es).</p>
+    <p>The tenant/purchaser/owner authorises communications relating to the agreement by electronic means and the electronic signature of the agreement.</p>
+  </section>`;
+}
+
+const TERRITORY_COPY = {
+  ca: {
+    depositLine: (habitual: number, other: number) =>
+      `Fiança legal: ${habitual} mensualitat(s) de renda en habitatge habitual i ${other} en ús diferent del d'habitatge.`,
+    deposit: (organismo: string, plazo: string) =>
+      `L'arrendador dipositarà la fiança davant de ${organismo} en el termini de ${plazo}.`,
+    noDeposit:
+      "No existeix obligació de dipositar la fiança davant d'un organisme autonòmic; queda en poder de l'arrendador.",
+    cedulaRequired: (norma: string) =>
+      `Cèdula d'habitabilitat exigible (${norma}); se'n fan constar el codi i la vigència.`,
+    cedulaDocument: (documento: string) =>
+      `L'habitabilitat s'acredita mitjançant ${documento}.`,
+    notice: (owner: number, tenant: number) =>
+      `Preavís de no renovació: ${owner} mesos per a l'arrendador i ${tenant} mesos per a l'arrendatari (art. 10 LAU).`,
+    languages: (list: string) =>
+      `Llengües oficials: castellà i ${list}. Les parts poden sol·licitar una còpia del contracte en la llengua oficial que triïn.`,
+  },
+  en: {
+    depositLine: (habitual: number, other: number) =>
+      `Legal deposit: ${habitual} month(s) of rent for a habitual dwelling and ${other} for use other than housing.`,
+    deposit: (organismo: string, plazo: string) =>
+      `The landlord shall lodge the deposit with ${organismo} within ${plazo}.`,
+    noDeposit:
+      "There is no obligation to lodge the deposit with a regional authority; it remains with the landlord.",
+    cedulaRequired: (norma: string) =>
+      `Habitation certificate required (${norma}); its code and validity are stated.`,
+    cedulaDocument: (documento: string) =>
+      `Habitable condition is evidenced by ${documento}.`,
+    notice: (owner: number, tenant: number) =>
+      `Notice of non-renewal: ${owner} months for the landlord and ${tenant} months for the tenant (art. 10 LAU).`,
+    languages: (list: string) =>
+      `Official languages: Spanish and ${list}. The parties may request a copy of the agreement in the official language of their choice.`,
+  },
+} as const;
+
+function territoryClauseIntl(
+  variante: NonNullable<ReturnType<typeof getVariante>>,
+  lang: Exclude<DocLang, "es">,
+): string {
+  const copy = TERRITORY_COPY[lang];
+  const name = comunidadLabel(variante.id, variante.nombre, lang);
+  const fallback = (value: string | null | undefined, es: string, other: string) =>
+    esc(localizePhrase(lang, value) || (lang === "ca" ? es : other));
+  const deposit =
+    variante.deposito.obligatorio && variante.deposito.organismo
+      ? copy.deposit(
+          esc(variante.deposito.organismo),
+          fallback(variante.deposito.plazo, "la normativa aplicable", "the applicable period"),
+        )
+      : copy.noDeposit;
+  const cedula = variante.cedula.exigible
+    ? copy.cedulaRequired(
+        fallback(variante.cedula.norma, "normativa autonòmica", "regional legislation"),
+      )
+    : copy.cedulaDocument(esc(localizePhrase(lang, variante.cedula.documento)));
+  const cooficials = variante.idioma.cooficiales
+    .map((item) => localizePhrase(lang, item) ?? item)
+    .join(", ");
+  return clause(
+    SHELL[lang].territoryNumber,
+    SHELL[lang].territoryTitle(name),
+    [
+      copy.depositLine(variante.fianza.mesesVivienda, variante.fianza.mesesUsoDistinto),
+      deposit,
+      cedula,
+      copy.notice(variante.preaviso.arrendadorMeses, variante.preaviso.arrendatarioMeses),
+      variante.idioma.cooficiales.length ? copy.languages(cooficials) : "",
+    ]
+      .filter(Boolean)
+      .join(" "),
+  );
+}
+
 export function renderContractHtml(options: RenderOptions): string {
   const { type, values: v, tenant, contractId, createdAt, signatures, seal } = options;
-  const title = type.label;
+  const lang = docLang(v);
+  const L = SHELL[lang];
+  const title = lang === "es" ? type.label : docTitle(type.id, lang);
   const body =
-    type.id === "arrendamiento_vivienda"
-      ? viviendaClauses(v)
-      : type.id === "arrendamiento_temporal"
-        ? temporalClauses(v)
-        : type.id === "arrendamiento_habitacion"
-          ? habitacionClauses(v)
-          : type.id === "arras"
-          ? arrasClauses(v)
-          : encargoClauses(v);
+    lang === "ca"
+      ? type.id === "arrendamiento_vivienda"
+        ? viviendaClausesCa(v)
+        : type.id === "arrendamiento_temporal"
+          ? temporalClausesCa(v)
+          : type.id === "arrendamiento_habitacion"
+            ? habitacionClausesCa(v)
+            : type.id === "arras"
+              ? arrasClausesCa(v)
+              : encargoClausesCa(v)
+      : lang === "en"
+        ? type.id === "arrendamiento_vivienda"
+          ? viviendaClausesEn(v)
+          : type.id === "arrendamiento_temporal"
+            ? temporalClausesEn(v)
+            : type.id === "arrendamiento_habitacion"
+              ? habitacionClausesEn(v)
+              : type.id === "arras"
+                ? arrasClausesEn(v)
+                : encargoClausesEn(v)
+        : type.id === "arrendamiento_vivienda"
+          ? viviendaClauses(v)
+          : type.id === "arrendamiento_temporal"
+            ? temporalClauses(v)
+            : type.id === "arrendamiento_habitacion"
+              ? habitacionClauses(v)
+              : type.id === "arras"
+                ? arrasClauses(v)
+                : encargoClauses(v);
 
   const extra = v.clausulas_adicionales
-    ? clause("Adicional", "Cláusulas adicionales pactadas", esc(v.clausulas_adicionales).replace(/\n/g, "<br/>"))
+    ? clause(L.additionalNumber, L.additionalTitle, esc(v.clausulas_adicionales).replace(/\n/g, "<br/>"))
     : "";
 
   const propertyClause =
     type.id === "arrendamiento_habitacion"
-      ? clause("Expositiva", "Vivienda y habitación", roomDescription(v))
-      : clause("Expositiva", "Inmueble", propertyDescription(v));
+      ? clause(
+          L.expositiva,
+          L.roomProperty,
+          lang === "ca" ? roomDescriptionCa(v) : lang === "en" ? roomDescriptionEn(v) : roomDescription(v),
+        )
+      : clause(
+          L.expositiva,
+          L.property,
+          lang === "ca"
+            ? propertyDescriptionCa(v)
+            : lang === "en"
+              ? propertyDescriptionEn(v)
+              : propertyDescription(v),
+        );
 
   // Territorial regime taken from lib/variantes: fianza, deposit, cédula,
   // preaviso and language rights of the chosen comunidad.
   const variante = getVariante(v.comunidad_autonoma);
-  const territorioClause = variante
-    ? clause(
-        "Autonómica",
-        `Régimen aplicable en ${variante.nombre}`,
-        [
-          `Fianza legal: ${variante.fianza.mesesVivienda} mensualidad(es) de renta en vivienda habitual y ${variante.fianza.mesesUsoDistinto} en uso distinto del de vivienda.`,
-          variante.deposito.obligatorio && variante.deposito.organismo
-            ? `El arrendador depositará la fianza ante ${esc(variante.deposito.organismo)} en el plazo de ${esc(
-                variante.deposito.plazo ?? "la normativa aplicable",
-              )}.`
-            : "No existe obligación de depositar la fianza ante un organismo autonómico; queda en poder del arrendador.",
-          variante.cedula.exigible
-            ? `Cédula de habitabilidad exigible (${esc(variante.cedula.norma ?? "normativa autonómica")}); se hace constar su código y vigencia.`
-            : `La habitabilidad se acredita mediante ${esc(variante.cedula.documento)}.`,
-          `Preaviso de no renovación: ${variante.preaviso.arrendadorMeses} meses para el arrendador y ${variante.preaviso.arrendatarioMeses} meses para el arrendatario (art. 10 LAU).`,
-          variante.idioma.cooficiales.length
-            ? `Lenguas oficiales: castellano y ${variante.idioma.cooficiales.join(", ")}. Las partes pueden solicitar copia del contrato en la lengua oficial que elijan.`
-            : "",
-        ]
-          .filter(Boolean)
-          .join(" "),
-      )
-    : "";
+  const territorioClause = !variante
+    ? ""
+    : lang !== "es"
+      ? territoryClauseIntl(variante, lang)
+      : clause(
+          "Autonómica",
+          `Régimen aplicable en ${variante.nombre}`,
+          [
+            `Fianza legal: ${variante.fianza.mesesVivienda} mensualidad(es) de renta en vivienda habitual y ${variante.fianza.mesesUsoDistinto} en uso distinto del de vivienda.`,
+            variante.deposito.obligatorio && variante.deposito.organismo
+              ? `El arrendador depositará la fianza ante ${esc(variante.deposito.organismo)} en el plazo de ${esc(
+                  variante.deposito.plazo ?? "la normativa aplicable",
+                )}.`
+              : "No existe obligación de depositar la fianza ante un organismo autonómico; queda en poder del arrendador.",
+            variante.cedula.exigible
+              ? `Cédula de habitabilidad exigible (${esc(variante.cedula.norma ?? "normativa autonómica")}); se hace constar su código y vigencia.`
+              : `La habitabilidad se acredita mediante ${esc(variante.cedula.documento)}.`,
+            `Preaviso de no renovación: ${variante.preaviso.arrendadorMeses} meses para el arrendador y ${variante.preaviso.arrendatarioMeses} meses para el arrendatario (art. 10 LAU).`,
+            variante.idioma.cooficiales.length
+              ? `Lenguas oficiales: castellano y ${variante.idioma.cooficiales.join(", ")}. Las partes pueden solicitar copia del contrato en la lengua oficial que elijan.`
+              : "",
+          ]
+            .filter(Boolean)
+            .join(" "),
+        );
+
+  const partiesFor = (rows: Array<[string, string[]]>) =>
+    lang === "es" ? partiesBlock(v, rows) : partiesBlockIntl(v, rows, lang);
 
   const parties =
     type.id === "arrendamiento_vivienda"
-      ? partiesBlock(v, [
+      ? partiesFor([
           ["Arrendador/a", ["arrendador_nombre", "arrendador_nif", "arrendador_domicilio", "arrendador_email"]],
           ["Arrendatario/a", ["arrendatario_nombre", "arrendatario_nif", "arrendatario_domicilio", "arrendatario_email"]],
           ...(v.arrendatario_num === "2"
@@ -648,42 +1041,62 @@ export function renderContractHtml(options: RenderOptions): string {
             : []),
         ])
       : type.id === "arrendamiento_temporal" || type.id === "arrendamiento_habitacion"
-        ? partiesBlock(v, [
+        ? partiesFor([
             ["Arrendador/a", ["arrendador_nombre", "arrendador_nif", "arrendador_domicilio", "arrendador_email"]],
             ["Arrendatario/a", ["arrendatario_nombre", "arrendatario_nif", "arrendatario_domicilio", "arrendatario_email"]],
           ])
         : type.id === "arras"
-          ? partiesBlock(v, [
+          ? partiesFor([
               ["Vendedor/a", ["vendedor_nombre", "vendedor_nif", "vendedor_domicilio", "vendedor_email"]],
               ["Comprador/a", ["comprador_nombre", "comprador_nif", "comprador_domicilio", "comprador_email"]],
             ])
-          : `<div class="party"><p class="party-role">Agencia</p><p><strong>${esc(
-              v.agencia_nombre || "________________",
-            )}</strong>, con CIF ${esc(v.agencia_cif || "____________")}, domicilio en ${esc(
-              v.agencia_domicilio || "________________________",
-            )}, teléfono ${esc(v.agencia_telefono || "____________")} y correo ${esc(
-              v.agencia_email || "____________",
-            )}; actúa en nombre propio como agencia inmobiliaria ${
-              v.agencia_registro ? `registrada con el nº ${esc(v.agencia_registro)}` : ""
-            }, representada en este encargo por ${esc(v.agente_nombre || "________________")}.</p></div>
-            ${partiesBlock(v, [["Propietario/a", ["propietario_nombre", "propietario_nif", "propietario_domicilio", "propietario_email"]]])}`;
+          : lang === "es"
+            ? `<div class="party"><p class="party-role">Agencia</p><p><strong>${esc(
+                v.agencia_nombre || "________________",
+              )}</strong>, con CIF ${esc(v.agencia_cif || "____________")}, domicilio en ${esc(
+                v.agencia_domicilio || "________________________",
+              )}, teléfono ${esc(v.agencia_telefono || "____________")} y correo ${esc(
+                v.agencia_email || "____________",
+              )}; actúa en nombre propio como agencia inmobiliaria ${
+                v.agencia_registro ? `registrada con el nº ${esc(v.agencia_registro)}` : ""
+              }, representada en este encargo por ${esc(v.agente_nombre || "________________")}.</p></div>
+            ${partiesFor([["Propietario/a", ["propietario_nombre", "propietario_nif", "propietario_domicilio", "propietario_email"]]])}`
+            : `<div class="party"><p class="party-role">${lang === "ca" ? "Agència" : "Agency"}</p><p><strong>${esc(
+                v.agencia_nombre || "________________",
+              )}</strong>, ${lang === "ca" ? "amb CIF" : "with CIF"} ${esc(v.agencia_cif || "____________")}, ${
+                lang === "ca" ? "domicili a" : "address at"
+              } ${esc(v.agencia_domicilio || "________________________")}, ${
+                lang === "ca" ? "telèfon" : "telephone"
+              } ${esc(v.agencia_telefono || "____________")} ${
+                lang === "ca" ? "i correu" : "and email"
+              } ${esc(v.agencia_email || "____________")}; ${
+                lang === "ca"
+                  ? `actua en nom propi com a agència immobiliària ${v.agencia_registro ? `registrada amb el núm. ${esc(v.agencia_registro)}` : ""}, representada en aquest encàrrec per ${esc(v.agente_nombre || "________________")}`
+                  : `acts in its own name as a real estate agency ${v.agencia_registro ? `registered under no. ${esc(v.agencia_registro)}` : ""}, represented in this mandate by ${esc(v.agente_nombre || "________________")}`
+              }.</p></div>
+              ${partiesFor([["Propietario/a", ["propietario_nombre", "propietario_nif", "propietario_domicilio", "propietario_email"]]])}`;
+
+  const sigBlock = (role: string, name: string | undefined, nif: string | undefined) =>
+    lang === "es"
+      ? signatureBlock(role, name, nif, signatures)
+      : signatureBlockIntl(role, name, nif, signatures, lang);
 
   // Optional guarantor and witness: they sign after the parties.
   const extraSignatureBlocks = [
-    v.avalista_nombre ? signatureBlock("El avalista", v.avalista_nombre, v.avalista_nif, signatures) : "",
-    v.testigo_nombre ? signatureBlock("El testigo/a", v.testigo_nombre, v.testigo_nif, signatures) : "",
+    v.avalista_nombre ? sigBlock("El avalista", v.avalista_nombre, v.avalista_nif) : "",
+    v.testigo_nombre ? sigBlock("El testigo/a", v.testigo_nombre, v.testigo_nif) : "",
   ].join("");
 
   const signaturesHtml = (
     type.id === "encargo_venta"
-      ? `${signatureBlock("Por la agencia", v.agente_nombre || v.agencia_nombre, v.agencia_cif, signatures)}
-         ${signatureBlock("El propietario/a", v.propietario_nombre, v.propietario_nif, signatures)}`
+      ? `${sigBlock("Por la agencia", v.agente_nombre || v.agencia_nombre, v.agencia_cif)}
+         ${sigBlock("El propietario/a", v.propietario_nombre, v.propietario_nif)}`
       : type.id === "arras"
-        ? `${signatureBlock("El vendedor/a", v.vendedor_nombre, v.vendedor_nif, signatures)}
-           ${signatureBlock("El comprador/a", v.comprador_nombre, v.comprador_nif, signatures)}`
-        : `${signatureBlock("El arrendador/a", v.arrendador_nombre, v.arrendador_nif, signatures)}
-           ${signatureBlock("El arrendatario/a", v.arrendatario_nombre, v.arrendatario_nif, signatures)}
-           ${v.arrendatario_num === "2" ? signatureBlock("El segundo arrendatario/a", v.arrendatario2_nombre, v.arrendatario2_nif, signatures) : ""}`
+        ? `${sigBlock("El vendedor/a", v.vendedor_nombre, v.vendedor_nif)}
+           ${sigBlock("El comprador/a", v.comprador_nombre, v.comprador_nif)}`
+        : `${sigBlock("El arrendador/a", v.arrendador_nombre, v.arrendador_nif)}
+           ${sigBlock("El arrendatario/a", v.arrendatario_nombre, v.arrendatario_nif)}
+           ${v.arrendatario_num === "2" ? sigBlock("El segundo arrendatario/a", v.arrendatario2_nombre, v.arrendatario2_nif) : ""}`
   ) + extraSignatureBlocks;
 
   return `<article class="doc" id="contract-document">
@@ -698,56 +1111,61 @@ export function renderContractHtml(options: RenderOptions): string {
     </div>
     <div class="doc-meta">
       <p class="doc-kind">${esc(title)}</p>
-      <p>Referencia: <strong>${esc(contractId.slice(0, 8).toUpperCase())}</strong></p>
-      <p>Fecha de generación: ${new Date(createdAt).toLocaleDateString("es-ES")}</p>
-      <p>Lugar: ${esc(v.inmueble_municipio || "____________")}</p>
+      <p>${L.reference} <strong>${esc(contractId.slice(0, 8).toUpperCase())}</strong></p>
+      <p>${L.generated} ${new Date(createdAt).toLocaleDateString(
+        lang === "es" ? "es-ES" : lang === "ca" ? "ca-ES" : "en-GB",
+      )}</p>
+      <p>${L.place} ${esc(v.inmueble_municipio || "____________")}</p>${lang !== "es" ? `
+      <p>${TERMS[lang].language} ${lang === "ca" ? "Català" : "English"}</p>` : ""}
     </div>
   </header>
 
   <h2>${esc(title)}</h2>
 
   <section class="doc-parties">
-    <h3>Reunidos</h3>
-    <p>En ${esc(v.inmueble_municipio || "____________")}, a ${longDate(createdAt.slice(0, 10))}, comparecen:</p>
+    <h3>${L.reunited}</h3>
+    <p>${L.intro(
+      esc(v.inmueble_municipio || "____________"),
+      lang === "es" ? longDate(createdAt.slice(0, 10)) : longDateFor(lang, createdAt.slice(0, 10)),
+    )}</p>
     ${parties}
-    <p class="doc-interviene">Las partes se reconocen mutuamente capacidad legal suficiente para contratar y obligarse, y así lo manifiestan, y convienen las siguientes</p>
+    <p class="doc-interviene">${L.intervene}</p>
   </section>
 
-  <h2 class="doc-stipulations">Estipulaciones</h2>
+  <h2 class="doc-stipulations">${L.stipulations}</h2>
   ${propertyClause}
   ${territorioClause}
   ${body}
   ${extra}
 
   <section class="annex">
-    <h3>Anexo · Normativa de referencia</h3>
+    <h3>${L.annexLegal}</h3>
     <ul>
       ${type.legalBasis.map((item) => `<li>${esc(item)}</li>`).join("")}
     </ul>
-    <p class="muted">Textos consolidados disponibles en el Boletín Oficial del Estado (www.boe.es). BrickSign incorpora las referencias normativas y mantiene el texto actualizado; el documento debe revisarse por un profesional cuando el caso lo requiera.</p>
+    <p class="muted">${L.legalNote}</p>
   </section>
 
-  ${rgpdAnnex(v, tenant)}
+  ${lang === "es" ? rgpdAnnex(v, tenant) : rgpdAnnexIntl(tenant, lang)}
 
   <section class="doc-signatures">
-    <h3>Firmas</h3>
-    <p>Y en prueba de conformidad, las partes firman el presente documento por medios electrónicos, en el lugar y fecha indicados.</p>
+    <h3>${L.signatures}</h3>
+    <p>${L.signatureIntro}</p>
     <div class="signature-grid">${signaturesHtml}</div>
   </section>
 
   ${
     seal
       ? `<section class="annex seal-block">
-    <h3>Sello de firma electrónica BrickSign</h3>
-    <p>Código de verificación: <strong>${esc(seal.code)}</strong> · Verificable en ${esc(seal.url)}</p>
-    <p>Firma electrónica avanzada (art. 26 eIDAS) generada por la plataforma con criptografía ECDSA P-256 sobre la huella SHA-256 del documento, cadena de firmas y marca de tiempo. Clave pública de firma: <code>${esc(seal.kid ?? "bricksign")}</code>. La huella y las firmas pueden comprobarse en el enlace de verificación; cualquier cambio en el documento invalida el sello.</p>
+    <h3>${L.sealTitle}</h3>
+    ${L.sealBody(seal.code, seal.url, seal.kid ?? "bricksign")}
   </section>`
       : ""
   }
 
   <footer class="doc-foot">
-    <p>Documento generado con BrickSign · ${esc(tenant.name)} · ${esc(contractId)}</p>
-    <p class="muted">Huella de integridad del documento calculada con SHA-256. Cualquier modificación posterior invalida la firma.</p>
+    <p>${L.footerGenerated(tenant.name, contractId)}</p>
+    <p class="muted">${L.footerHash}</p>
   </footer>
 </article>`;
 }
