@@ -96,6 +96,18 @@ export async function timestampConfig(): Promise<TsaConfig | null> {
   };
 }
 
+/**
+ * Motivo por el que un fallo de la TSA impide registrar la firma, o null si
+ * puede registrarse. Sin TSA configurada se firma sin sello y queda
+ * constancia; con TSA configurada, un fallo nunca se degrada en silencio a
+ * CAdES-BES.
+ */
+export function timestampFailure(result: TimestampResult): string | null {
+  if (!result.configured) return null;
+  if (result.ok && result.tokenDer?.length) return null;
+  return `No se pudo obtener el sello de tiempo cualificado: ${result.error ?? "error de la TSA"}`;
+}
+
 /** Pide un sello de tiempo cualificado para el valor de firma CAdES. */
 export async function requestTimestamp(
   signatureValue: Uint8Array,

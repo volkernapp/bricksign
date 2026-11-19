@@ -11,7 +11,7 @@ import { contractEmailHtml, mailjetConfig, sendEmail } from "./mailjet";
 import { SIGN_COPY } from "./sign-ui";
 import { getTenant, tenantDb, type TenantRow } from "./tenants";
 import { isUploadedContract, uploadedSigners, type ContractRow } from "./tenant-db";
-import { attachTimestamp, requestTimestamp, timestampConfig } from "./tsa";
+import { attachTimestamp, requestTimestamp, timestampConfig, timestampFailure } from "./tsa";
 import { emitWebhook } from "./webhooks";
 
 /**
@@ -810,6 +810,8 @@ export async function signAsPartyWithCertificate(
   let timestampError: string | null = null;
 
   const timestamp = await requestTimestamp(decodeBase64(input.signatureBase64));
+  const timestampsBlocked = timestampFailure(timestamp);
+  if (timestampsBlocked) return { ok: false, error: timestampsBlocked };
   if (timestamp.ok && timestamp.tokenDer) {
     try {
       const stamped = attachTimestamp(decodeBase64(input.signatureBase64), timestamp.tokenDer);
@@ -835,11 +837,6 @@ export async function signAsPartyWithCertificate(
         }`,
       };
     }
-  } else if (timestamp.configured) {
-    return {
-      ok: false,
-      error: `No se pudo obtener el sello de tiempo cualificado: ${timestamp.error ?? "error de la TSA"}`,
-    };
   } else {
     timestampError = timestamp.error ?? "TSA cualificada no configurada.";
   }

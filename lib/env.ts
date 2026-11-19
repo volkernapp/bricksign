@@ -98,6 +98,14 @@ export async function getAppEnv(): Promise<AppEnv> {
   return cachedEnv;
 }
 
+/**
+ * Sustituye los bindings ya resueltos. Solo lo usan las pruebas con D1 y R2 en
+ * memoria; en producción y en `next dev` los bindings llegan de Cloudflare.
+ */
+export function setAppEnv(env: AppEnv): void {
+  cachedEnv = env;
+}
+
 export async function getAppOrigin(): Promise<string> {
   const env = await getAppEnv();
   return (env.APP_ORIGIN || process.env.APP_ORIGIN || "http://localhost:3000").replace(/\/$/, "");
