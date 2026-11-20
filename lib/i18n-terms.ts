@@ -11,6 +11,7 @@ export const TERMS: Record<
     fingerprintSha256: string;
     signature: string;
     signed: string;
+    timestamp: string;
     language: string;
     nif: string;
   }
@@ -20,6 +21,7 @@ export const TERMS: Record<
     fingerprintSha256: "Huella SHA-256 del documento",
     signature: "Firma",
     signed: "Firmado electrónicamente",
+    timestamp: "Sello de tiempo",
     language: "Idioma",
     nif: "NIF/NIE",
   },
@@ -28,6 +30,7 @@ export const TERMS: Record<
     fingerprintSha256: "Empremta SHA-256 del document",
     signature: "Signatura",
     signed: "Signat electrònicament",
+    timestamp: "Segell de temps",
     language: "Idioma",
     nif: "NIF/NIE",
   },
@@ -36,6 +39,7 @@ export const TERMS: Record<
     fingerprintSha256: "Document SHA-256 fingerprint",
     signature: "Signature",
     signed: "Signed electronically",
+    timestamp: "Timestamp",
     language: "Language",
     nif: "NIF/NIE",
   },

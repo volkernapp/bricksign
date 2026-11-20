@@ -9,6 +9,7 @@ import { getAppEnv, getAppOrigin } from "./env";
 import { sha256Hex } from "./hash";
 import { contractEmailHtml, mailjetConfig, sendEmail } from "./mailjet";
 import { SIGN_COPY } from "./sign-ui";
+import { evidenceTimestamp, parseEvidence, type EvidenceTimestamp } from "./signature-evidence";
 import { getTenant, tenantDb, type TenantRow } from "./tenants";
 import { isUploadedContract, uploadedSigners, type ContractRow } from "./tenant-db";
 import { attachTimestamp, requestTimestamp, timestampConfig, timestampFailure } from "./tsa";
@@ -1015,58 +1016,6 @@ export interface EvidenceReport {
     /** Sello RFC 3161 de esa firma, listo para mostrar. */
     timestamp: EvidenceTimestamp;
   }>;
-}
-
-interface StoredTimestamp {
-  tsa?: string;
-  time?: string;
-  serial?: string;
-  policy?: string;
-  chain_valid?: boolean;
-}
-
-interface StoredEvidence {
-  payload?: string;
-  signature?: string;
-  public_jwk?: JsonWebKey;
-  kid?: string;
-  timestamped?: boolean;
-  timestamp?: StoredTimestamp | null;
-  timestamp_error?: string | null;
-}
-
-/** Sello de tiempo de una firma tal como se guardó en su evidencia. */
-export interface EvidenceTimestamp {
-  /** El sello se obtuvo y se verificó al firmar. */
-  valid: boolean;
-  tsa: string | null;
-  time: string | null;
-  policy: string | null;
-  /** La cadena del certificado de la TSA llega a la raíz de la FNMT. */
-  chainValid: boolean;
-  /** Motivo por el que la firma quedó sin sello. */
-  error: string | null;
-}
-
-function parseEvidence(raw: string | null): StoredEvidence {
-  try {
-    return JSON.parse(raw ?? "{}") as StoredEvidence;
-  } catch {
-    return {};
-  }
-}
-
-export function evidenceTimestamp(raw: string | null): EvidenceTimestamp {
-  const evidence = parseEvidence(raw);
-  const stamp = evidence.timestamp ?? null;
-  return {
-    valid: Boolean(evidence.timestamped && stamp),
-    tsa: stamp?.tsa ?? null,
-    time: stamp?.time ?? null,
-    policy: stamp?.policy ?? null,
-    chainValid: stamp?.chain_valid === true,
-    error: evidence.timestamp_error ?? null,
-  };
 }
 
 function prevChainOf(payload: string | undefined): string {

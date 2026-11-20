@@ -108,6 +108,20 @@ export default async function VerificarPage({ params }: { params: Promise<{ code
               <p className="tiny muted">
                 {signature.email} · {formatDateTime(signature.signedAt)} · clave {signature.kid ?? "—"}
               </p>
+              <div className="row" style={{ gap: 6, flexWrap: "wrap", marginTop: 4, alignItems: "center" }}>
+                <Badge tone={signature.timestamp.valid ? "ok" : "warn"}>
+                  {signature.timestamp.valid ? "Sello de tiempo válido" : "Sin sello"}
+                </Badge>
+                {signature.timestamp.valid ? (
+                  <span className="tiny muted">
+                    {signature.timestamp.tsa} · {formatDateTime(signature.timestamp.time)} · política{" "}
+                    <span className="mono">{signature.timestamp.policy || "—"}</span>
+                    {signature.timestamp.chainValid ? " · cadena FNMT" : ""}
+                  </span>
+                ) : signature.timestamp.error ? (
+                  <span className="tiny muted">{signature.timestamp.error}</span>
+                ) : null}
+              </div>
             </div>
           ))}
           {report.signatures.length === 0 ? (

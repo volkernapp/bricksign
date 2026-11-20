@@ -9,6 +9,13 @@ export const DOC_LANG_FIELD = "idioma_contrato";
 
 export const DOC_LANG_OPTIONS = ["Castellano", "Català", "English"] as const;
 
+/** Locale used to print dates in the language of the document. */
+export const DOC_LOCALE: Record<DocLang, string> = {
+  es: "es-ES",
+  ca: "ca-ES",
+  en: "en-GB",
+};
+
 export function docLang(values: Record<string, string> | null | undefined): DocLang {
   const raw = (values?.[DOC_LANG_FIELD] ?? "").trim().toLowerCase();
   if (!raw) return "es";

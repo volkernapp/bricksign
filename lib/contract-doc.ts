@@ -23,9 +23,10 @@ import {
   viviendaClausesEn,
 } from "./contract-doc-en";
 import { longDateFor } from "./contract-doc-kit";
-import { comunidadLabel, docLang, docTitle, type DocLang } from "./doc-lang";
+import { comunidadLabel, DOC_LOCALE, docLang, docTitle, type DocLang } from "./doc-lang";
 import { localizePhrase } from "./doc-values";
 import { TERMS } from "./i18n-terms";
+import { evidenceTimestamp, type EvidenceTimestamp } from "./signature-evidence";
 import type { SignatureRow } from "./tenant-db";
 import type { TenantRow } from "./tenants";
 import { getVariante } from "./variantes";
@@ -745,6 +746,16 @@ function rgpdAnnex(v: Record<string, string>, tenant: TenantRow): string {
   </section>`;
 }
 
+/** Timestamp line of a signature, in the language of the document. */
+function timestampLine(stamp: EvidenceTimestamp | null, lang: DocLang): string {
+  if (!stamp?.valid) return "";
+  const time = stamp.time ? new Date(stamp.time).toLocaleString(DOC_LOCALE[lang]) : "—";
+  const policy = lang === "en" ? "policy" : "política";
+  return `<br/>${TERMS[lang].timestamp}: ${esc(stamp.tsa ?? "—")} · ${time} · ${policy} ${esc(
+    stamp.policy || "—",
+  )}`;
+}
+
 function signatureBlock(
   role: string,
   name: string | undefined,
@@ -752,12 +763,13 @@ function signatureBlock(
   signatures: SignatureRow[],
 ): string {
   const signature = signatures.find((sig) => sig.signer_name && name && sig.signer_name === name);
+  const stamp = signature ? timestampLine(evidenceTimestamp(signature.evidence), "es") : "";
   const evidence = signature
     ? `<p class="sig-evidence">Firmado electrónicamente · ${esc(signature.provider)}${
         signature.completed_at ? ` · ${new Date(signature.completed_at).toLocaleString("es-ES")}` : ""
       }<br/>Huella SHA-256 del documento: <code>${esc(signature.doc_hash.slice(0, 32))}…</code><br/>Hash encadenado: <code>${
         signature.hash ? esc(signature.hash.slice(0, 32)) : "—"
-      }…</code></p>`
+      }…</code>${stamp}</p>`
     : `<p class="sig-evidence muted">Pendiente de firma</p>`;
   return `
     <div class="signature">
@@ -807,7 +819,8 @@ function signatureBlockIntl(
   lang: Exclude<DocLang, "es">,
 ): string {
   const signature = signatures.find((sig) => sig.signer_name && name && sig.signer_name === name);
-  const locale = lang === "ca" ? "ca-ES" : "en-GB";
+  const locale = DOC_LOCALE[lang];
+  const stamp = signature ? timestampLine(evidenceTimestamp(signature.evidence), lang) : "";
   const copy = {
     signed: TERMS[lang].signed,
     fingerprint: TERMS[lang].fingerprintSha256,
@@ -822,7 +835,7 @@ function signatureBlockIntl(
         signature.completed_at ? ` · ${new Date(signature.completed_at).toLocaleString(locale)}` : ""
       }<br/>${copy.fingerprint}: <code>${esc(signature.doc_hash.slice(0, 32))}…</code><br/>${copy.chain}: <code>${
         signature.hash ? esc(signature.hash.slice(0, 32)) : "—"
-      }…</code></p>`
+      }…</code>${stamp}</p>`
     : `<p class="sig-evidence muted">${copy.pending}</p>`;
   return `
     <div class="signature">
@@ -1112,9 +1125,7 @@ export function renderContractHtml(options: RenderOptions): string {
     <div class="doc-meta">
       <p class="doc-kind">${esc(title)}</p>
       <p>${L.reference} <strong>${esc(contractId.slice(0, 8).toUpperCase())}</strong></p>
-      <p>${L.generated} ${new Date(createdAt).toLocaleDateString(
-        lang === "es" ? "es-ES" : lang === "ca" ? "ca-ES" : "en-GB",
-      )}</p>
+      <p>${L.generated} ${new Date(createdAt).toLocaleDateString(DOC_LOCALE[lang])}</p>
       <p>${L.place} ${esc(v.inmueble_municipio || "____________")}</p>${lang !== "es" ? `
       <p>${TERMS[lang].language} ${lang === "ca" ? "Català" : "English"}</p>` : ""}
     </div>
