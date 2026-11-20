@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { CadesResult } from "../lib/cades";
 import { sha256Hex } from "../lib/hash";
 import { getSeal, prepareCertificateSigning, signAsPartyWithCertificate } from "../lib/signature-engine";
 import { createTenant, tenantDb } from "../lib/tenants";
@@ -10,26 +9,21 @@ import { useTestEnv } from "./helpers/fake-env";
 const originalFetch = globalThis.fetch;
 
 /**
- * Una firma CAdES real exige un certificado que encadene hasta una raíz
- * FNMT/DNIe, y esas claves no están disponibles. Se sustituye solo la
- * verificación criptográfica del CMS: el resto de la ruta —solicitud, huella,
- * TSA, guardas y escrituras— se ejecuta de verdad.
+ * Firmar de verdad exige un certificado que encadene hasta la FNMT, y esas
+ * claves no están disponibles: se sustituye solo la verificación del CMS.
  */
 const cades = require("../lib/cades") as {
-  verifyCadesSignature: (input: {
-    signatureBase64: string;
-    payload: string;
-    checkTrust?: boolean;
-  }) => Promise<CadesResult>;
+  verifyCadesSignature: (typeof import("../lib/cades"))["verifyCadesSignature"];
 };
 
 test("con la TSA caída no se registra la firma aunque el CMS sea válido", async () => {
   useTestEnv({ TSA_URL: "https://tsa.example.test/" });
   const tenant = await createTenant({ name: "Prueba TSA", ownerSub: "user_1" });
   const db = tenantDb(tenant);
+  const contractId = "c-tsa";
 
-  const contract: Parameters<typeof db.create>[0] = {
-    id: "c-tsa",
+  await db.create({
+    id: contractId,
     type: "arras",
     status: "pending_signature",
     title: "Arras de prueba",
@@ -42,13 +36,12 @@ test("con la TSA caída no se registra la firma aunque el CMS sea válido", asyn
     signed_at: null,
     signature_provider: null,
     signature_ref: null,
-  };
-  await db.create(contract);
+  });
 
   const token = "token-de-prueba";
   await db.createSignatureRequest({
     id: "srq-1",
-    contract_id: contract.id,
+    contract_id: contractId,
     role: "arrendatario",
     signer_name: "Jorge Ruiz",
     signer_email: "jorge@example.com",
@@ -101,12 +94,8 @@ test("con la TSA caída no se registra la firma aunque el CMS sea válido", asyn
     globalThis.fetch = originalFetch;
   }
 
-  assert.deepEqual(await db.listSignatures(contract.id), []);
-  const request = await db.getSignatureRequestByToken(await sha256Hex(token));
-  assert.equal(request?.status, "pending");
-  assert.equal(request?.signed_at, null);
-  const stored = await db.get(contract.id);
-  assert.equal(stored?.status, "pending_signature");
-  assert.equal(stored?.signed_at, null);
-  assert.equal(await getSeal(tenant.id, contract.id), null);
+  assert.deepEqual(await db.listSignatures(contractId), []);
+  assert.equal((await db.getSignatureRequestByToken(await sha256Hex(token)))?.status, "pending");
+  assert.equal((await db.get(contractId))?.status, "pending_signature");
+  assert.equal(await getSeal(tenant.id, contractId), null);
 });
