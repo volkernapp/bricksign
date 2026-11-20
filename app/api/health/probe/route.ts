@@ -7,14 +7,12 @@ export const dynamic = "force-dynamic";
 interface SenderRow {
   Email?: string;
   Status?: string;
-  IsDefault?: boolean;
 }
 
 interface DnsRow {
   Domain?: string;
   DKIMStatus?: string;
   SPFStatus?: string;
-  IsCheckInProgress?: boolean;
   LastCheckAt?: string;
 }
 
@@ -22,6 +20,19 @@ interface MailjetLookup<T> {
   status: number;
   rows: T[];
   error?: string;
+}
+
+interface MailjetReport {
+  configured: boolean;
+  ok: boolean;
+  credentials?: string;
+  from_email?: string;
+  sender_status?: string;
+  domain?: string;
+  dkim?: string;
+  spf?: string;
+  dns_last_check?: string | null;
+  error: string | null;
 }
 
 async function mailjetJson<T>(path: string, auth: string): Promise<MailjetLookup<T>> {
@@ -75,7 +86,7 @@ export async function GET() {
   };
 
   const config = await mailjetConfig();
-  let mailjet: Record<string, unknown>;
+  let mailjet: MailjetReport;
   if (!config.configured) {
     mailjet = {
       configured: false,
@@ -88,14 +99,14 @@ export async function GET() {
     const domain = config.fromEmail.split("@")[1] ?? "";
     const [senders, dns] = await Promise.all([
       mailjetJson<SenderRow>(`sender?Limit=100`, auth),
-      domain
-        ? mailjetJson<DnsRow>(`dns?Domain=${encodeURIComponent(domain)}`, auth)
-        : Promise.resolve<MailjetLookup<DnsRow>>({ status: 0, rows: [] }),
+      domain ? mailjetJson<DnsRow>(`dns?Domain=${encodeURIComponent(domain)}`, auth) : null,
     ]);
     const sender = senders.rows.find(
       (row) => (row.Email ?? "").toLowerCase() === config.fromEmail.toLowerCase(),
     );
-    const dnsRow = dns.rows.find((row) => (row.Domain ?? "").toLowerCase() === domain.toLowerCase()) ?? dns.rows[0];
+    const dnsRow =
+      (dns?.rows ?? []).find((row) => (row.Domain ?? "").toLowerCase() === domain.toLowerCase()) ??
+      dns?.rows[0];
     mailjet = {
       configured: true,
       // Credenciales válidas y remitente en estado Active: con eso Mailjet acepta el envío.
@@ -107,11 +118,11 @@ export async function GET() {
       dkim: dnsRow?.DKIMStatus ?? "unknown",
       spf: dnsRow?.SPFStatus ?? "unknown",
       dns_last_check: dnsRow?.LastCheckAt ?? null,
-      error: senders.error ?? dns.error ?? null,
+      error: senders.error ?? dns?.error ?? null,
     };
   }
 
-  const ok = tsa.ok && mailjet.ok === true;
+  const ok = tsa.ok && mailjet.ok;
   return Response.json(
     { status: ok ? "ok" : "error", tsa, mailjet, checked_at: new Date().toISOString() },
     { headers: { "Cache-Control": "no-store" } },

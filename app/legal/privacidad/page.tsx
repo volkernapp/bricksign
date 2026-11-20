@@ -31,13 +31,14 @@ export default function PrivacidadPage() {
           correo para ejercer derechos:{" "}
           <a className="link" href={`mailto:${LEGAL_ENTITY.privacyEmail}`}>{LEGAL_ENTITY.privacyEmail}</a>.
           Los datos completos del titular figuran en el{" "}
-          <a className="link" href="/legal/aviso-legal">aviso legal</a>.
+          <Link className="link" href="/legal/aviso-legal">aviso legal</Link>.
         </p>
         <p>
-          Cuando BrickSign actúa como <strong>encargado del tratamiento</strong> de los datos incluidos en los
-          contratos de sus clientes (agencias, propietarios y arrendadores), el responsable es el cliente que
-          utiliza la plataforma. En ese caso,           las solicitudes de derechos deben dirigirse a ese cliente y BrickSign presta la asistencia prevista en el{" "}
-          <a className="link" href="/legal/encargo-tratamiento">contrato de encargo de tratamiento</a>.
+          Cuando {LEGAL_ENTITY.tradeName} actúa como <strong>encargado del tratamiento</strong> de los datos
+          incluidos en los contratos de sus clientes (agencias, propietarios y arrendadores), el responsable es
+          el cliente que utiliza la plataforma. En ese caso, las solicitudes de derechos deben dirigirse a ese
+          cliente y {LEGAL_ENTITY.tradeName} presta la asistencia prevista en el{" "}
+          <Link className="link" href="/legal/encargo-tratamiento">contrato de encargo de tratamiento</Link>.
         </p>
 
         <h2>2. Datos que tratamos</h2>
@@ -88,7 +89,8 @@ export default function PrivacidadPage() {
         <p>
           Puedes ejercer los derechos de acceso, rectificación, supresión, oposición, limitación del
           tratamiento y portabilidad escribiendo a{" "}
-          <a className="link" href="mailto:privacidad@bricksign.es">privacidad@bricksign.es</a>, indicando el
+          <a className="link" href={`mailto:${LEGAL_ENTITY.privacyEmail}`}>{LEGAL_ENTITY.privacyEmail}</a>,
+          indicando el
           derecho que ejercitas y acreditando tu identidad. Responderemos en el plazo máximo de un mes.
           También puedes reclamar ante la Agencia Española de Protección de Datos
           (<a className="link" href="https://www.aepd.es" target="_blank" rel="noopener noreferrer">www.aepd.es</a>).

@@ -6,47 +6,33 @@
  * Rellena cada campo antes de abrir el sitio al público. Mientras estén vacíos,
  * las páginas legales muestran «Pendiente de completar» y un aviso.
  */
-export interface LegalEntity {
+export const LEGAL_ENTITY = {
   /** Denominación social exacta, o nombre y apellidos si es autónomo. */
-  legalName: string;
-  /** Nombre comercial con el que se presta el servicio. */
-  tradeName: string;
-  /** NIF o CIF con la letra de control. */
-  nif: string;
-  /** Domicilio fiscal completo: calle, número, CP, municipio, provincia, país. */
-  address: string;
-  /** Teléfono de atención al público. */
-  phone: string;
-  /** Correo de contacto general. */
-  email: string;
-  /** Correo para ejercer derechos de protección de datos. */
-  privacyEmail: string;
-  /** Datos de inscripción registral (solo sociedades). */
-  registry: string;
-  /** Actividad o epígrafe IAE/CNAE. */
-  activity: string;
-}
-
-export const LEGAL_ENTITY: LegalEntity = {
   legalName: "",
+  /** Nombre comercial con el que se presta el servicio. */
   tradeName: "BrickSign",
+  /** NIF o CIF con la letra de control. */
   nif: "",
+  /** Domicilio fiscal completo: calle, número, CP, municipio, provincia, país. */
   address: "",
+  /** Teléfono de atención al público. */
   phone: "",
+  /** Correo de contacto general. */
   email: "hola@bricksign.es",
+  /** Correo para ejercer derechos de protección de datos. */
   privacyEmail: "privacidad@bricksign.es",
+  /** Datos de inscripción registral (solo sociedades). */
   registry: "",
+  /** Actividad o epígrafe IAE/CNAE. */
   activity: "",
 };
 
-export const PENDING_LEGAL_VALUE = "Pendiente de completar";
-
 /** Valor visible: el dato real o un marcador mientras no se rellene. */
 export function legalValue(value: string): string {
-  return value.trim() || PENDING_LEGAL_VALUE;
+  return value.trim() || "Pendiente de completar";
 }
 
-const REQUIRED_LABELS: Array<[keyof LegalEntity, string]> = [
+const REQUIRED_LABELS: Array<[keyof typeof LEGAL_ENTITY, string]> = [
   ["legalName", "denominación social (o nombre y apellidos si es autónomo)"],
   ["nif", "NIF/CIF"],
   ["address", "domicilio fiscal completo"],

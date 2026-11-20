@@ -27,7 +27,7 @@ export default function TerminosPage() {
           <strong>Titular del servicio:</strong> {legalValue(LEGAL_ENTITY.legalName)}, con NIF{" "}
           {legalValue(LEGAL_ENTITY.nif)} y domicilio en {legalValue(LEGAL_ENTITY.address)}. Correo de
           contacto: <a className="link" href={`mailto:${LEGAL_ENTITY.email}`}>{LEGAL_ENTITY.email}</a>. Los
-          datos completos figuran en el <a className="link" href="/legal/aviso-legal">aviso legal</a>.
+          datos completos figuran en el <Link className="link" href="/legal/aviso-legal">aviso legal</Link>.
         </p>
         <p>
           {LEGAL_ENTITY.tradeName} es una plataforma en línea para la elaboración, gestión, envío y firma
@@ -44,7 +44,7 @@ export default function TerminosPage() {
           El titular del espacio puede invitar usuarios conforme a los límites de su plan y responderá de que
           dichos usuarios tengan autorización para tratar los datos de las partes. Cuando el servicio trate
           datos personales por cuenta del cliente, se aplica el{" "}
-          <a className="link" href="/legal/encargo-tratamiento">contrato de encargo de tratamiento</a>.
+          <Link className="link" href="/legal/encargo-tratamiento">contrato de encargo de tratamiento</Link>.
         </p>
 
         <h2>3. Naturaleza del servicio y límites de responsabilidad</h2>
@@ -137,14 +137,15 @@ export default function TerminosPage() {
           Para los datos personales incluidos en los contratos de sus clientes, {LEGAL_ENTITY.tradeName}
           actúa como encargado del tratamiento y el cliente como responsable. Las condiciones de ese encargo
           —instrucciones, subencargados, medidas de seguridad, auditoría y supresión— figuran en el{" "}
-          <a className="link" href="/legal/encargo-tratamiento">contrato de encargo de tratamiento</a>, que
+          <Link className="link" href="/legal/encargo-tratamiento">contrato de encargo de tratamiento</Link>,
+          que
           se suscribe con cada agencia o despacho.
         </p>
 
         <h2>12. Contacto</h2>
         <p>
           Para cualquier consulta sobre estos términos:{" "}
-          <a className="link" href="mailto:hola@bricksign.es">hola@bricksign.es</a>.
+          <a className="link" href={`mailto:${LEGAL_ENTITY.email}`}>{LEGAL_ENTITY.email}</a>.
         </p>
       </main>
     </>
