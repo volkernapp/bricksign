@@ -517,6 +517,26 @@ export async function signAsParty(input: SignRequestInput): Promise<SignResult> 
     };
   }
 
+  // Sello de tiempo cualificado (RFC 3161) sobre el valor de firma ES256, igual
+  // que en el flujo con certificado. Con TSA configurada, un fallo impide
+  // registrar la firma: no se degrada en silencio a una firma sin sello.
+  const timestamp = await requestTimestamp(decodeBase64(signed.signature));
+  const timestampsBlocked = timestampFailure(timestamp);
+  if (timestampsBlocked) return { ok: false, error: timestampsBlocked };
+
+  const timestampMeta =
+    timestamp.ok && timestamp.tokenDer
+      ? {
+          tsa: timestamp.tsa ?? "TSA cualificada",
+          time: timestamp.time ?? nowIso(),
+          serial: timestamp.serial ?? "",
+          policy: timestamp.policy ?? "",
+          chain_valid: timestamp.tsaChainValid ?? false,
+          token_base64: bytesToBase64(timestamp.tokenDer),
+        }
+      : null;
+  const timestampError = timestampMeta ? null : timestamp.error ?? "TSA cualificada no configurada.";
+
   await db.addSignature({
     id: newId("sig"),
     contract_id: contract.id,
@@ -535,6 +555,9 @@ export async function signAsParty(input: SignRequestInput): Promise<SignResult> 
       public_jwk: signed.key.publicJwk,
       payload,
       signature: signed.signature,
+      timestamped: Boolean(timestampMeta),
+      timestamp: timestampMeta,
+      timestamp_error: timestampError,
       ip: input.ip,
       user_agent: input.userAgent,
       consented_at: signedAt,
@@ -573,7 +596,13 @@ export async function signAsParty(input: SignRequestInput): Promise<SignResult> 
     action: allSigned ? "signature.sealed" : "signature.signed",
     entity: "contract",
     entityId: contract.id,
-    meta: { signer: request.signer_name, doc_hash: docHash, kid: signed.key.kid },
+    meta: {
+      signer: request.signer_name,
+      doc_hash: docHash,
+      kid: signed.key.kid,
+      timestamped: Boolean(timestampMeta),
+      tsa: timestampMeta?.tsa ?? null,
+    },
   });
 
   return { ok: true };
