@@ -1012,7 +1012,17 @@ export interface EvidenceReport {
     publicJwk: JsonWebKey | null;
     ledgerHash: string | null;
     valid: boolean;
+    /** Sello RFC 3161 de esa firma, listo para mostrar. */
+    timestamp: EvidenceTimestamp;
   }>;
+}
+
+interface StoredTimestamp {
+  tsa?: string;
+  time?: string;
+  serial?: string;
+  policy?: string;
+  chain_valid?: boolean;
 }
 
 interface StoredEvidence {
@@ -1020,6 +1030,22 @@ interface StoredEvidence {
   signature?: string;
   public_jwk?: JsonWebKey;
   kid?: string;
+  timestamped?: boolean;
+  timestamp?: StoredTimestamp | null;
+  timestamp_error?: string | null;
+}
+
+/** Sello de tiempo de una firma tal como se guardó en su evidencia. */
+export interface EvidenceTimestamp {
+  /** El sello se obtuvo y se verificó al firmar. */
+  valid: boolean;
+  tsa: string | null;
+  time: string | null;
+  policy: string | null;
+  /** La cadena del certificado de la TSA llega a la raíz de la FNMT. */
+  chainValid: boolean;
+  /** Motivo por el que la firma quedó sin sello. */
+  error: string | null;
 }
 
 function parseEvidence(raw: string | null): StoredEvidence {
@@ -1028,6 +1054,19 @@ function parseEvidence(raw: string | null): StoredEvidence {
   } catch {
     return {};
   }
+}
+
+export function evidenceTimestamp(raw: string | null): EvidenceTimestamp {
+  const evidence = parseEvidence(raw);
+  const stamp = evidence.timestamp ?? null;
+  return {
+    valid: Boolean(evidence.timestamped && stamp),
+    tsa: stamp?.tsa ?? null,
+    time: stamp?.time ?? null,
+    policy: stamp?.policy ?? null,
+    chainValid: stamp?.chain_valid === true,
+    error: evidence.timestamp_error ?? null,
+  };
 }
 
 function prevChainOf(payload: string | undefined): string {
@@ -1089,6 +1128,7 @@ export async function verifyEvidence(
       publicJwk: evidence.public_jwk ?? null,
       ledgerHash: row.hash,
       valid,
+      timestamp: evidenceTimestamp(row.evidence),
     });
     previous = row.hash;
   }

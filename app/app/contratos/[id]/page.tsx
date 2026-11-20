@@ -18,7 +18,7 @@ import { requireTenantContext } from "@/lib/auth";
 import { primaryEmail, renderContract, getNormAviso, formatNormAvisoBlocks } from "@/lib/contract-service";
 import { editBlockedReason } from "@/lib/contracts";
 import { mailjetConfig } from "@/lib/mailjet";
-import { getSeal, pendingSignatures } from "@/lib/signature-engine";
+import { evidenceTimestamp, getSeal, pendingSignatures } from "@/lib/signature-engine";
 import { tenantDb } from "@/lib/tenants";
 import { isUploadedContract } from "@/lib/tenant-db";
 import { getVariante } from "@/lib/variantes";
@@ -46,6 +46,10 @@ export default async function ContractDetailPage({
   const isPdf = isUploadedContract(contract);
   const variante = isPdf ? null : getVariante(values.comunidad_autonoma);
   const signatures = await db.listSignatures(contract.id);
+  const signatureEntries = signatures.map((signature) => ({
+    signature,
+    stamp: evidenceTimestamp(signature.evidence),
+  }));
   const editBlocked = editBlockedReason(contract, signatures.length > 0);
   const identityChecks = await db.listIdentityChecks(contract.id);
   const signers = await pendingSignatures(tenant, contract);
@@ -181,7 +185,7 @@ export default async function ContractDetailPage({
               <>
                 <hr className="divider" />
                 <div className="timeline">
-                  {signatures.map((signature) => (
+                  {signatureEntries.map(({ signature, stamp }) => (
                     <div key={signature.id} className="timeline-item done">
                       <span className="timeline-dot" />
                       <div style={{ minWidth: 0 }}>
@@ -198,6 +202,25 @@ export default async function ContractDetailPage({
                         <p className="tiny mono" style={{ wordBreak: "break-all", color: "#7b8b93" }}>
                           hash {signature.hash?.slice(0, 24)}…
                         </p>
+                        <div style={{ marginTop: 6 }}>
+                          <div className="row" style={{ gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                            <Badge tone={stamp.valid ? "ok" : "warn"}>
+                              {stamp.valid ? "Sello de tiempo válido" : "Sin sello de tiempo"}
+                            </Badge>
+                            {stamp.valid ? <span className="tiny muted">{stamp.tsa}</span> : null}
+                          </div>
+                          {stamp.valid ? (
+                            <p className="tiny muted" style={{ marginTop: 2 }}>
+                              {formatDateTime(stamp.time)} · política{" "}
+                              <span className="mono">{stamp.policy || "—"}</span>
+                              {stamp.chainValid ? " · cadena FNMT" : ""}
+                            </p>
+                          ) : stamp.error ? (
+                            <p className="tiny muted" style={{ marginTop: 2 }}>
+                              {stamp.error}
+                            </p>
+                          ) : null}
+                        </div>
                       </div>
                     </div>
                   ))}
