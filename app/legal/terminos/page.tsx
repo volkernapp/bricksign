@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { Logo } from "@/components/logo";
+import { LEGAL_ENTITY, legalValue } from "@/lib/legal-entity";
 
 export const metadata = {
   title: "Términos de uso",
@@ -19,15 +20,20 @@ export default function TerminosPage() {
       <main className="container-narrow section legal-body">
         <p className="eyebrow">Legal</p>
         <h1 style={{ fontSize: "clamp(1.9rem, 4vw, 2.6rem)", margin: "8px 0 6px" }}>Términos de uso</h1>
-        <p className="small muted">Última actualización: 15 de noviembre de 2026</p>
+        <p className="small muted">Última actualización: 20 de noviembre de 2026</p>
 
-        <h2>1. Objeto</h2>
+        <h2>1. Objeto y titular</h2>
         <p>
-          BrickSign es una plataforma en línea para la elaboración, gestión, envío y firma electrónica de
-          contratos inmobiliarios (arrendamiento de vivienda habitual, arrendamiento de habitación,
-          arrendamiento de uso temporal o distinto, arras y encargo de venta). Estos términos regulan el
-          acceso y uso del servicio por parte de
-          profesionales y particulares.
+          <strong>Titular del servicio:</strong> {legalValue(LEGAL_ENTITY.legalName)}, con NIF{" "}
+          {legalValue(LEGAL_ENTITY.nif)} y domicilio en {legalValue(LEGAL_ENTITY.address)}. Correo de
+          contacto: <a className="link" href={`mailto:${LEGAL_ENTITY.email}`}>{LEGAL_ENTITY.email}</a>. Los
+          datos completos figuran en el <a className="link" href="/legal/aviso-legal">aviso legal</a>.
+        </p>
+        <p>
+          {LEGAL_ENTITY.tradeName} es una plataforma en línea para la elaboración, gestión, envío y firma
+          electrónica de contratos inmobiliarios (arrendamiento de vivienda habitual, arrendamiento de
+          habitación, arrendamiento de uso temporal o distinto, arras y encargo de venta). Estos términos
+          regulan el acceso y uso del servicio por parte de profesionales y particulares.
         </p>
 
         <h2>2. Cuenta y espacios de trabajo</h2>
@@ -36,7 +42,9 @@ export default function TerminosPage() {
           mantener la confidencialidad de su acceso y es responsable de la actividad de su cuenta. Cada espacio
           de trabajo agrupa a sus usuarios y sus contratos, que no son accesibles desde otros espacios.
           El titular del espacio puede invitar usuarios conforme a los límites de su plan y responderá de que
-          dichos usuarios tengan autorización para tratar los datos de las partes.
+          dichos usuarios tengan autorización para tratar los datos de las partes. Cuando el servicio trate
+          datos personales por cuenta del cliente, se aplica el{" "}
+          <a className="link" href="/legal/encargo-tratamiento">contrato de encargo de tratamiento</a>.
         </p>
 
         <h2>3. Naturaleza del servicio y límites de responsabilidad</h2>
@@ -124,7 +132,16 @@ export default function TerminosPage() {
           Juzgados y Tribunales de Madrid, salvo pacto distinto por escrito.
         </p>
 
-        <h2>11. Contacto</h2>
+        <h2>11. Encargo del tratamiento</h2>
+        <p>
+          Para los datos personales incluidos en los contratos de sus clientes, {LEGAL_ENTITY.tradeName}
+          actúa como encargado del tratamiento y el cliente como responsable. Las condiciones de ese encargo
+          —instrucciones, subencargados, medidas de seguridad, auditoría y supresión— figuran en el{" "}
+          <a className="link" href="/legal/encargo-tratamiento">contrato de encargo de tratamiento</a>, que
+          se suscribe con cada agencia o despacho.
+        </p>
+
+        <h2>12. Contacto</h2>
         <p>
           Para cualquier consulta sobre estos términos:{" "}
           <a className="link" href="mailto:hola@bricksign.es">hola@bricksign.es</a>.

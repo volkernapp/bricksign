@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { Logo } from "@/components/logo";
+import { LEGAL_ENTITY, legalValue } from "@/lib/legal-entity";
 
 export const metadata = {
   title: "Política de privacidad",
@@ -19,22 +20,24 @@ export default function PrivacidadPage() {
       <main className="container-narrow section legal-body">
         <p className="eyebrow">Legal</p>
         <h1 style={{ fontSize: "clamp(1.9rem, 4vw, 2.6rem)", margin: "8px 0 6px" }}>Política de privacidad</h1>
-        <p className="small muted">Última actualización: 15 de noviembre de 2026</p>
+        <p className="small muted">Última actualización: 20 de noviembre de 2026</p>
 
         <h2>1. Responsable del tratamiento</h2>
         <p>
-          BrickSign es un portal de contratos inmobiliarios. El responsable del tratamiento de los datos
-          recogidos a través de este sitio y del portal de la aplicación es <strong>BrickSign</strong>, con
-          domicilio profesional en España y correo de contacto{" "}
-          <a className="link" href="mailto:privacidad@bricksign.es">privacidad@bricksign.es</a>. Los datos
-          identificativos completos (denominación social, NIF y domicilio) se facilitan en la contratación y
-          en el aviso legal correspondiente.
+          El responsable del tratamiento de los datos recogidos a través de este sitio y del portal de la
+          aplicación es <strong>{legalValue(LEGAL_ENTITY.legalName)}</strong>, con NIF{" "}
+          {legalValue(LEGAL_ENTITY.nif)} y domicilio en {legalValue(LEGAL_ENTITY.address)}. Correo de
+          contacto: <a className="link" href={`mailto:${LEGAL_ENTITY.email}`}>{LEGAL_ENTITY.email}</a>;
+          correo para ejercer derechos:{" "}
+          <a className="link" href={`mailto:${LEGAL_ENTITY.privacyEmail}`}>{LEGAL_ENTITY.privacyEmail}</a>.
+          Los datos completos del titular figuran en el{" "}
+          <a className="link" href="/legal/aviso-legal">aviso legal</a>.
         </p>
         <p>
           Cuando BrickSign actúa como <strong>encargado del tratamiento</strong> de los datos incluidos en los
           contratos de sus clientes (agencias, propietarios y arrendadores), el responsable es el cliente que
-          utiliza la plataforma. En ese caso, las solicitudes de derechos deben dirigirse a ese cliente y
-          BrickSign presta la asistencia prevista en el contrato de encargo de tratamiento.
+          utiliza la plataforma. En ese caso,           las solicitudes de derechos deben dirigirse a ese cliente y BrickSign presta la asistencia prevista en el{" "}
+          <a className="link" href="/legal/encargo-tratamiento">contrato de encargo de tratamiento</a>.
         </p>
 
         <h2>2. Datos que tratamos</h2>

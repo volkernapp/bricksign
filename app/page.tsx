@@ -369,8 +369,10 @@ Authorization: Bearer bs_live_…
           </div>
           <div>
             <p className="footer-title">Legal</p>
+            <Link href="/legal/aviso-legal" target="_blank" rel="noopener noreferrer">Aviso legal</Link>
             <Link href="/legal/privacidad" target="_blank" rel="noopener noreferrer">Política de privacidad</Link>
             <Link href="/legal/terminos" target="_blank" rel="noopener noreferrer">Términos de uso</Link>
+            <Link href="/legal/encargo-tratamiento" target="_blank" rel="noopener noreferrer">Encargo de tratamiento</Link>
             <a href="https://www.boe.es" target="_blank" rel="noopener noreferrer">BOE</a>
           </div>
           <div>

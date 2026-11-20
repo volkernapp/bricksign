@@ -1,8 +1,10 @@
 import { all, ensureSchema, getDb, metaGet, one } from "@/lib/db";
 import { filesReady } from "@/lib/documents";
+import { mailjetConfig } from "@/lib/mailjet";
 import { lastRun, maybeDailyCheck, normWatchToken } from "@/lib/norm-watch";
 import { maybeDailyRetention } from "@/lib/retention";
 import { signingKeyStatus } from "@/lib/signature-engine";
+import { timestampConfig } from "@/lib/tsa";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +33,11 @@ export async function GET() {
         signature: await signingKeyStatus(),
         // Object storage for uploaded PDF contracts.
         files: (await filesReady()) ? "ready" : "missing",
+        // Qualified timestamp authority: only reports whether TSA_URL is set.
+        // The live check against the provider lives in /api/health/probe.
+        tsa: (await timestampConfig()) ? "ready" : "unset",
+        // Transactional email: only reports whether the Mailjet keys are stored.
+        mailjet: (await mailjetConfig()).configured ? "ready" : "unset",
         // External scheduler token for the normative watch (optional).
         norm_watch: (await normWatchToken()) ? "ready" : "unset",
         // Last normative check recorded in the control plane.
