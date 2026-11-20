@@ -41,14 +41,14 @@ export default function AvisoLegalPage() {
           web y del servicio <strong>{LEGAL_ENTITY.tradeName}</strong>:
         </p>
         <ul>
-          <li><strong>Denominación social:</strong> {legalValue(LEGAL_ENTITY.legalName)}</li>
-          <li><strong>Nombre comercial:</strong> {legalValue(LEGAL_ENTITY.tradeName)}</li>
-          <li><strong>NIF/CIF:</strong> {legalValue(LEGAL_ENTITY.nif)}</li>
-          <li><strong>Domicilio:</strong> {legalValue(LEGAL_ENTITY.address)}</li>
-          <li><strong>Correo electrónico:</strong> {legalValue(LEGAL_ENTITY.email)}</li>
-          <li><strong>Teléfono:</strong> {legalValue(LEGAL_ENTITY.phone)}</li>
-          <li><strong>Actividad:</strong> {legalValue(LEGAL_ENTITY.activity)}</li>
-          <li><strong>Datos registrales:</strong> {legalValue(LEGAL_ENTITY.registry)}</li>
+          <li><strong>Denominación social:</strong> {legalValue("legalName")}</li>
+          <li><strong>Nombre comercial:</strong> {LEGAL_ENTITY.tradeName}</li>
+          <li><strong>NIF/CIF:</strong> {legalValue("nif")}</li>
+          <li><strong>Domicilio:</strong> {legalValue("address")}</li>
+          <li><strong>Correo electrónico:</strong> {legalValue("email")}</li>
+          <li><strong>Teléfono:</strong> {legalValue("phone")}</li>
+          <li><strong>Actividad:</strong> {legalValue("activity")}</li>
+          <li><strong>Datos registrales:</strong> {legalValue("registry")}</li>
         </ul>
 
         <h2>2. Objeto</h2>

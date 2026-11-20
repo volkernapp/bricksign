@@ -52,9 +52,10 @@ export default function EncargoTratamientoPage() {
 
         <h2>Partes</h2>
         <p>
-          <strong>De una parte, el encargado:</strong> {legalValue(LEGAL_ENTITY.legalName)}, con NIF{" "}
-          {legalValue(LEGAL_ENTITY.nif)} y domicilio en {legalValue(LEGAL_ENTITY.address)}, que presta el
-          servicio <strong>{LEGAL_ENTITY.tradeName}</strong> (en adelante, «el Encargado» o «BrickSign»).
+          <strong>De una parte, el encargado:</strong> {legalValue("legalName")}, con NIF {legalValue("nif")} y
+          domicilio en {legalValue("address")}, que presta el
+          servicio <strong>{LEGAL_ENTITY.tradeName}</strong> (en adelante, «el Encargado» o{" "}
+          «{LEGAL_ENTITY.tradeName}»).
           Contacto de privacidad:{" "}
           <a className="link" href={`mailto:${LEGAL_ENTITY.privacyEmail}`}>{LEGAL_ENTITY.privacyEmail}</a>.
         </p>

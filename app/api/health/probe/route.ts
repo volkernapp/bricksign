@@ -16,11 +16,8 @@ interface DnsRow {
   LastCheckAt?: string;
 }
 
-interface MailjetLookup<T> {
-  status: number;
-  rows: T[];
-  error?: string;
-}
+/** Respuesta de la API REST de Mailjet reducida a lo que usa este endpoint. */
+type MailjetLookup<T> = { ok: true; rows: T[] } | { ok: false; error: string };
 
 interface MailjetReport {
   configured: boolean;
@@ -42,15 +39,13 @@ async function mailjetJson<T>(path: string, auth: string): Promise<MailjetLookup
       cache: "no-store",
     });
     const payload = (await response.json().catch(() => ({}))) as { Data?: T[]; ErrorMessage?: string };
-    return {
-      status: response.status,
-      rows: Array.isArray(payload.Data) ? payload.Data : [],
-      ...(response.ok ? {} : { error: payload.ErrorMessage ?? `Mailjet HTTP ${response.status}` }),
-    };
+    if (!response.ok) {
+      return { ok: false, error: payload.ErrorMessage ?? `Mailjet HTTP ${response.status}` };
+    }
+    return { ok: true, rows: Array.isArray(payload.Data) ? payload.Data : [] };
   } catch (error) {
     return {
-      status: 0,
-      rows: [],
+      ok: false,
       error: error instanceof Error ? error.message : "No se pudo contactar con Mailjet.",
     };
   }
@@ -101,24 +96,26 @@ export async function GET() {
       mailjetJson<SenderRow>(`sender?Limit=100`, auth),
       domain ? mailjetJson<DnsRow>(`dns?Domain=${encodeURIComponent(domain)}`, auth) : null,
     ]);
-    const sender = senders.rows.find(
-      (row) => (row.Email ?? "").toLowerCase() === config.fromEmail.toLowerCase(),
-    );
+    const dnsRows: DnsRow[] = dns?.ok ? dns.rows : [];
+    const sender = senders.ok
+      ? senders.rows.find((row) => (row.Email ?? "").toLowerCase() === config.fromEmail.toLowerCase())
+      : undefined;
     const dnsRow =
-      (dns?.rows ?? []).find((row) => (row.Domain ?? "").toLowerCase() === domain.toLowerCase()) ??
-      dns?.rows[0];
+      dnsRows.find((row) => (row.Domain ?? "").toLowerCase() === domain.toLowerCase()) ?? dnsRows[0];
+    // Primer fallo, si lo hay: el del remitente o, en su defecto, el del DNS.
+    const failure = !senders.ok ? senders : dns && !dns.ok ? dns : null;
     mailjet = {
       configured: true,
       // Credenciales válidas y remitente en estado Active: con eso Mailjet acepta el envío.
-      ok: senders.status === 200 && sender?.Status === "Active",
-      credentials: senders.status === 200 ? "ok" : (senders.error ?? `HTTP ${senders.status}`),
+      ok: senders.ok && sender?.Status === "Active",
+      credentials: senders.ok ? "ok" : senders.error,
       from_email: config.fromEmail,
       sender_status: sender?.Status ?? "not_found",
       domain,
       dkim: dnsRow?.DKIMStatus ?? "unknown",
       spf: dnsRow?.SPFStatus ?? "unknown",
       dns_last_check: dnsRow?.LastCheckAt ?? null,
-      error: senders.error ?? dns?.error ?? null,
+      error: failure?.error ?? null,
     };
   }
 

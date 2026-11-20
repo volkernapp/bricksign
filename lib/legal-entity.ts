@@ -27,9 +27,9 @@ export const LEGAL_ENTITY = {
   activity: "",
 };
 
-/** Valor visible: el dato real o un marcador mientras no se rellene. */
-export function legalValue(value: string): string {
-  return value.trim() || "Pendiente de completar";
+/** Valor visible de un campo del titular: el dato real o el marcador si aún falta. */
+export function legalValue(field: keyof typeof LEGAL_ENTITY): string {
+  return LEGAL_ENTITY[field].trim() || "Pendiente de completar";
 }
 
 const REQUIRED_LABELS: Array<[keyof typeof LEGAL_ENTITY, string]> = [

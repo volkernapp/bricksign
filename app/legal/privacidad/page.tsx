@@ -25,8 +25,8 @@ export default function PrivacidadPage() {
         <h2>1. Responsable del tratamiento</h2>
         <p>
           El responsable del tratamiento de los datos recogidos a través de este sitio y del portal de la
-          aplicación es <strong>{legalValue(LEGAL_ENTITY.legalName)}</strong>, con NIF{" "}
-          {legalValue(LEGAL_ENTITY.nif)} y domicilio en {legalValue(LEGAL_ENTITY.address)}. Correo de
+          aplicación es <strong>{legalValue("legalName")}</strong>, con NIF {legalValue("nif")} y domicilio
+          en {legalValue("address")}. Correo de
           contacto: <a className="link" href={`mailto:${LEGAL_ENTITY.email}`}>{LEGAL_ENTITY.email}</a>;
           correo para ejercer derechos:{" "}
           <a className="link" href={`mailto:${LEGAL_ENTITY.privacyEmail}`}>{LEGAL_ENTITY.privacyEmail}</a>.
@@ -90,9 +90,8 @@ export default function PrivacidadPage() {
           Puedes ejercer los derechos de acceso, rectificación, supresión, oposición, limitación del
           tratamiento y portabilidad escribiendo a{" "}
           <a className="link" href={`mailto:${LEGAL_ENTITY.privacyEmail}`}>{LEGAL_ENTITY.privacyEmail}</a>,
-          indicando el
-          derecho que ejercitas y acreditando tu identidad. Responderemos en el plazo máximo de un mes.
-          También puedes reclamar ante la Agencia Española de Protección de Datos
+          indicando el derecho que ejercitas y acreditando tu identidad. Responderemos en el plazo máximo de
+          un mes. También puedes reclamar ante la Agencia Española de Protección de Datos
           (<a className="link" href="https://www.aepd.es" target="_blank" rel="noopener noreferrer">www.aepd.es</a>).
         </p>
 

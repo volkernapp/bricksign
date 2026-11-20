@@ -24,8 +24,8 @@ export default function TerminosPage() {
 
         <h2>1. Objeto y titular</h2>
         <p>
-          <strong>Titular del servicio:</strong> {legalValue(LEGAL_ENTITY.legalName)}, con NIF{" "}
-          {legalValue(LEGAL_ENTITY.nif)} y domicilio en {legalValue(LEGAL_ENTITY.address)}. Correo de
+          <strong>Titular del servicio:</strong> {legalValue("legalName")}, con NIF {legalValue("nif")} y
+          domicilio en {legalValue("address")}. Correo de
           contacto: <a className="link" href={`mailto:${LEGAL_ENTITY.email}`}>{LEGAL_ENTITY.email}</a>. Los
           datos completos figuran en el <Link className="link" href="/legal/aviso-legal">aviso legal</Link>.
         </p>
@@ -138,8 +138,7 @@ export default function TerminosPage() {
           actúa como encargado del tratamiento y el cliente como responsable. Las condiciones de ese encargo
           —instrucciones, subencargados, medidas de seguridad, auditoría y supresión— figuran en el{" "}
           <Link className="link" href="/legal/encargo-tratamiento">contrato de encargo de tratamiento</Link>,
-          que
-          se suscribe con cada agencia o despacho.
+          que se suscribe con cada agencia o despacho.
         </p>
 
         <h2>12. Contacto</h2>
