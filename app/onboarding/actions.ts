@@ -5,7 +5,6 @@ import { redirect } from "next/navigation";
 import { audit } from "@/lib/audit";
 import { getTenantContext, requireSession } from "@/lib/auth";
 import { createTenant } from "@/lib/tenants";
-import { getPlan } from "@/lib/plans";
 
 export async function createWorkspace(formData: FormData) {
   const user = await requireSession("/onboarding");
@@ -16,16 +15,16 @@ export async function createWorkspace(formData: FormData) {
   if (name.length < 2) {
     redirect("/onboarding?error=nombre");
   }
-  const planId = String(formData.get("plan_id") ?? "free");
-  const plan = await getPlan(planId);
   const dedicated = formData.get("dedicated") === "on";
 
+  // Self-service signup always starts on Gratis: paid plans are activated from
+  // Plan y facturación once Stripe confirms the charge.
   const tenant = await createTenant({
     name,
     ownerSub: user.sub,
     ownerEmail: user.email ?? null,
     ownerName: user.name ?? null,
-    planId: plan ? planId : "free",
+    planId: "free",
     cif: String(formData.get("cif") ?? "").trim() || null,
     email: String(formData.get("email") ?? "").trim() || user.email || null,
     phone: String(formData.get("phone") ?? "").trim() || null,
@@ -43,5 +42,5 @@ export async function createWorkspace(formData: FormData) {
     meta: { name: tenant.name, plan: tenant.plan_id, d1_mode: tenant.d1_mode },
   });
 
-  redirect(planId === "free" ? "/app/plan?verificar=1" : "/app");
+  redirect("/app/plan?verificar=1");
 }

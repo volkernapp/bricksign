@@ -115,11 +115,18 @@ export async function createTenant(input: {
   phone?: string | null;
   address?: string | null;
   dedicated?: boolean;
+  /** Only superadmin may create a workspace directly on a paid plan. */
+  allowPaidPlan?: boolean;
 }): Promise<TenantRow> {
   await ensureSchema();
   const planId = input.planId ?? "free";
   const plan = await getPlan(planId);
   if (!plan) throw new Error("Plan no válido");
+  if (plan.price_cents > 0 && !input.allowPaidPlan) {
+    throw new Error(
+      "Los planes de pago se activan desde Plan y facturación, no al crear el espacio.",
+    );
+  }
 
   const id = newId("t");
   const slug = await uniqueSlug(input.name);

@@ -1,11 +1,14 @@
 import { getIntegrationSecrets } from "./integrations";
 import { hmacSha256Hex, timingSafeEqual } from "./hash";
-import { newId, nowIso, run } from "./db";
+import { newId, nowIso, run, runResult } from "./db";
 import type { Plan } from "./plans";
 import type { TenantRow } from "./tenants";
 
 export interface StripeConfig {
+  /** Verdadero solo si hay clave secreta y secreto de webhook. */
   configured: boolean;
+  secretConfigured: boolean;
+  webhookConfigured: boolean;
   secretKey: string;
   publishableKey: string;
   webhookSecret: string;
@@ -13,11 +16,15 @@ export interface StripeConfig {
 
 export async function stripeConfig(): Promise<StripeConfig> {
   const secrets = await getIntegrationSecrets("stripe");
+  const secretKey = secrets.secret_key ?? "";
+  const webhookSecret = secrets.webhook_secret ?? "";
   return {
-    configured: Boolean(secrets.secret_key),
-    secretKey: secrets.secret_key ?? "",
+    configured: Boolean(secretKey && webhookSecret),
+    secretConfigured: Boolean(secretKey),
+    webhookConfigured: Boolean(webhookSecret),
+    secretKey,
     publishableKey: secrets.publishable_key ?? "",
-    webhookSecret: secrets.webhook_secret ?? "",
+    webhookSecret,
   };
 }
 
@@ -43,15 +50,16 @@ function encodeForm(input: FormRecord, prefix = ""): string[] {
 async function stripeRequest<T>(
   secretKey: string,
   path: string,
-  form: FormRecord,
+  form: FormRecord = {},
+  method: "GET" | "POST" = "POST",
 ): Promise<{ ok: boolean; data?: T; error?: string }> {
   const response = await fetch(`https://api.stripe.com/v1${path}`, {
-    method: "POST",
+    method,
     headers: {
       Authorization: `Bearer ${secretKey}`,
-      "Content-Type": "application/x-www-form-urlencoded",
+      ...(method === "POST" ? { "Content-Type": "application/x-www-form-urlencoded" } : {}),
     },
-    body: encodeForm(form).join("&"),
+    ...(method === "POST" ? { body: encodeForm(form).join("&") } : {}),
   });
   const json = (await response.json().catch(() => ({}))) as {
     error?: { message?: string };
@@ -76,6 +84,9 @@ export interface CheckoutResult {
  * Creates a Stripe Checkout session.
  * - Paid plans: subscription mode with the plan price.
  * - Free plan: `setup` mode, which verifies the card with a 0 € authorisation.
+ *
+ * Prices are sent as net amounts (`tax_behavior=exclusive`) and Stripe Tax is
+ * enabled, so the invoice adds the VAT that applies to the customer.
  */
 export async function createSubscriptionCheckout(input: {
   tenant: TenantRow;
@@ -87,8 +98,9 @@ export async function createSubscriptionCheckout(input: {
   if (!config.configured) {
     return {
       ok: false,
-      error:
-        "Los cobros no están configurados. Un administrador de la plataforma debe activarlos.",
+      error: config.secretConfigured
+        ? "Falta el secreto del webhook de Stripe: sin él los pagos no activan el plan."
+        : "Los cobros no están configurados. Un administrador de la plataforma debe activarlos.",
     };
   }
 
@@ -104,10 +116,17 @@ export async function createSubscriptionCheckout(input: {
     client_reference_id: input.tenant.id,
     "metadata[tenant_id]": input.tenant.id,
     "metadata[plan_id]": input.plan.id,
-    ...(input.customerEmail ? { customer_email: input.customerEmail } : {}),
-    ...(input.tenant.stripe_customer_id && !isFree
-      ? { customer: input.tenant.stripe_customer_id }
-      : {}),
+    // Stripe rejects `customer` together with `customer_email`, so the stored
+    // customer wins and its address is refreshed for Stripe Tax.
+    ...(input.tenant.stripe_customer_id
+      ? {
+          customer: input.tenant.stripe_customer_id,
+          "customer_update[address]": "auto",
+          "customer_update[name]": "auto",
+        }
+      : input.customerEmail
+        ? { customer_email: input.customerEmail }
+        : {}),
   };
 
   if (!isFree) {
@@ -117,9 +136,13 @@ export async function createSubscriptionCheckout(input: {
     base["line_items[0][price_data][recurring][interval]"] = input.plan.interval;
     base["line_items[0][price_data][product_data][name]"] = `BrickSign ${input.plan.name}`;
     base["line_items[0][price_data][product_data][description]"] = input.plan.tagline ?? "";
+    // Prices are net: Stripe Tax adds the VAT of the customer's country.
+    base["line_items[0][price_data][tax_behavior]"] = "exclusive";
     base["subscription_data[metadata][tenant_id]"] = input.tenant.id;
     base["subscription_data[metadata][plan_id]"] = input.plan.id;
     base["payment_method_collection"] = "always";
+    base["automatic_tax[enabled]"] = true;
+    base["billing_address_collection"] = "required";
   } else {
     base["payment_method_collection"] = "always";
     base["setup_intent_data[metadata][tenant_id]"] = input.tenant.id;
@@ -161,6 +184,132 @@ export async function createBillingPortalSession(
   return { ok: true, url: result.data.url };
 }
 
+/**
+ * Reuses (or creates) the Stripe Price that matches the plan's current amount,
+ * currency and interval. The id is cached in `plans.stripe_price_id`; if the
+ * price is edited in superadmin, a new Price is created so invoices stay right.
+ */
+async function ensureStripePrice(
+  secretKey: string,
+  plan: Plan,
+): Promise<{ ok: boolean; priceId?: string; error?: string }> {
+  if (plan.stripe_price_id) {
+    const current = await stripeRequest<{
+      id?: string;
+      unit_amount?: number | null;
+      currency?: string;
+      active?: boolean;
+      recurring?: { interval?: string };
+    }>(secretKey, `/prices/${plan.stripe_price_id}`, {}, "GET");
+    if (
+      current.ok &&
+      current.data?.id &&
+      current.data.unit_amount === plan.price_cents &&
+      current.data.currency?.toLowerCase() === plan.currency.toLowerCase() &&
+      current.data.recurring?.interval === plan.interval &&
+      current.data.active !== false
+    ) {
+      return { ok: true, priceId: current.data.id };
+    }
+  }
+
+  const created = await stripeRequest<{ id?: string }>(secretKey, "/prices", {
+    currency: plan.currency.toLowerCase(),
+    unit_amount: plan.price_cents,
+    "recurring[interval]": plan.interval,
+    "product_data[name]": `BrickSign ${plan.name}`,
+    // Net price: Stripe Tax adds VAT on the invoice.
+    tax_behavior: "exclusive",
+  });
+  if (!created.ok || !created.data?.id) {
+    return { ok: false, error: created.error ?? "No se pudo crear el precio en Stripe." };
+  }
+  await run(`UPDATE plans SET stripe_price_id = ? WHERE id = ?`, [created.data.id, plan.id]);
+  return { ok: true, priceId: created.data.id };
+}
+
+export interface PlanChangeResult {
+  ok: boolean;
+  error?: string;
+}
+
+/**
+ * Moves an existing subscription to another plan instead of creating a second
+ * one. Prorations stay as invoice line items (`create_prorations`); an upgrade
+ * must be payable right away (`error_if_incomplete`) so the plan never changes
+ * without the charge succeeding.
+ */
+export async function changeSubscriptionPlan(input: {
+  tenant: TenantRow;
+  plan: Plan;
+}): Promise<PlanChangeResult> {
+  const config = await stripeConfig();
+  if (!config.configured) {
+    return { ok: false, error: "Los cobros no están configurados." };
+  }
+  if (!input.tenant.stripe_subscription_id) {
+    return { ok: false, error: "Este espacio no tiene una suscripción de pago activa." };
+  }
+  if (input.plan.price_cents === 0) {
+    return cancelSubscriptionAtPeriodEnd(input.tenant);
+  }
+
+  const price = await ensureStripePrice(config.secretKey, input.plan);
+  if (!price.ok || !price.priceId) {
+    return { ok: false, error: price.error ?? "No se pudo preparar el precio del plan." };
+  }
+
+  const current = await stripeRequest<{
+    id?: string;
+    items?: { data?: Array<{ id?: string }> };
+  }>(config.secretKey, `/subscriptions/${input.tenant.stripe_subscription_id}`, {}, "GET");
+  const itemId = current.data?.items?.data?.[0]?.id;
+  if (!current.ok || !itemId) {
+    return { ok: false, error: current.error ?? "No se pudo leer la suscripción actual." };
+  }
+
+  const updated = await stripeRequest<{ id?: string }>(
+    config.secretKey,
+    `/subscriptions/${input.tenant.stripe_subscription_id}`,
+    {
+      "items[0][id]": itemId,
+      "items[0][price]": price.priceId,
+      proration_behavior: "create_prorations",
+      payment_behavior: "error_if_incomplete",
+      "automatic_tax[enabled]": true,
+      "metadata[plan_id]": input.plan.id,
+      cancel_at_period_end: false,
+    },
+  );
+  if (!updated.ok) {
+    return { ok: false, error: updated.error ?? "Stripe no pudo cambiar la suscripción." };
+  }
+  return { ok: true };
+}
+
+/**
+ * Cancels at the end of the paid period, so the customer keeps what was paid.
+ * The webhook `customer.subscription.deleted` moves the workspace to Gratis.
+ */
+export async function cancelSubscriptionAtPeriodEnd(tenant: TenantRow): Promise<PlanChangeResult> {
+  const config = await stripeConfig();
+  if (!config.configured) {
+    return { ok: false, error: "Los cobros no están configurados." };
+  }
+  if (!tenant.stripe_subscription_id) {
+    return { ok: false, error: "Este espacio no tiene una suscripción de pago activa." };
+  }
+  const result = await stripeRequest<{ id?: string }>(
+    config.secretKey,
+    `/subscriptions/${tenant.stripe_subscription_id}`,
+    { cancel_at_period_end: true },
+  );
+  if (!result.ok) {
+    return { ok: false, error: result.error ?? "Stripe no pudo cancelar la suscripción." };
+  }
+  return { ok: true };
+}
+
 /** Stripe webhook signature check: `t=<ts>,v1=<hex>` over `<ts>.<payload>`. */
 export async function verifyStripeSignature(
   payload: string,
@@ -184,7 +333,35 @@ export async function verifyStripeSignature(
   return { valid: true };
 }
 
-export async function logWebhook(provider: string, eventType: string, payload: unknown): Promise<void> {
+/**
+ * Claims an event id before processing it. Stripe retries deliveries: the id
+ * is the primary key of `webhook_events`, so the second delivery finds the row
+ * and is answered as a duplicate. If processing fails the claim is released so
+ * the retry can run it again.
+ */
+export async function claimWebhookEvent(
+  provider: string,
+  event: { id: string; type: string },
+  payload: unknown,
+): Promise<boolean> {
+  const result = await runResult(
+    `INSERT INTO webhook_events (id, provider, event_type, payload, created_at)
+     VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`,
+    [event.id, provider, event.type, JSON.stringify(payload).slice(0, 20_000), nowIso()],
+  );
+  return Number(result.meta?.changes ?? 0) > 0;
+}
+
+export async function releaseWebhookEvent(eventId: string): Promise<void> {
+  await run(`DELETE FROM webhook_events WHERE id = ?`, [eventId]);
+}
+
+/** Simple delivery log for providers whose events are not de-duplicated. */
+export async function logWebhook(
+  provider: string,
+  eventType: string,
+  payload: unknown,
+): Promise<void> {
   await run(
     `INSERT INTO webhook_events (id, provider, event_type, payload, created_at) VALUES (?, ?, ?, ?, ?)`,
     [newId("wh"), provider, eventType, JSON.stringify(payload).slice(0, 20_000), nowIso()],

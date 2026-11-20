@@ -105,6 +105,7 @@ export async function createTenantAdminAction(formData: FormData) {
     planId,
     email: ownerEmail || admin.email || null,
     dedicated: formData.get("dedicated") === "on",
+    allowPaidPlan: true,
   });
 
   let inviteToken: string | null = null;

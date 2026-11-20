@@ -13,7 +13,12 @@ export const metadata = { title: "Plan y facturación" };
 export default async function PlanPage({
   searchParams,
 }: {
-  searchParams: Promise<{ checkout?: string; verificar?: string; limit?: string }>;
+  searchParams: Promise<{
+    checkout?: string;
+    verificar?: string;
+    limit?: string;
+    error?: string;
+  }>;
 }) {
   const params = await searchParams;
   const { tenant, plan } = await requireTenantContext();
@@ -47,6 +52,29 @@ export default async function PlanPage({
           <Notice tone="warn">Has cancelado el proceso de pago. No se ha realizado ningún cargo.</Notice>
         </div>
       ) : null}
+      {params.checkout === "changed" ? (
+        <div style={{ marginBottom: 16 }}>
+          <Notice tone="ok" title="Plan actualizado">
+            El cambio se ha aplicado a la misma suscripción. Stripe prorratea lo que ya habías pagado en
+            la próxima factura; no se ha creado una segunda suscripción.
+          </Notice>
+        </div>
+      ) : null}
+      {params.checkout === "period_end" ? (
+        <div style={{ marginBottom: 16 }}>
+          <Notice tone="info" title="Baja programada">
+            La suscripción se cancelará al final del periodo que ya has pagado. Hasta entonces mantienes el
+            plan actual; después, el espacio pasa al plan Gratis y los contratos firmados siguen disponibles.
+          </Notice>
+        </div>
+      ) : null}
+      {params.error ? (
+        <div style={{ marginBottom: 16 }}>
+          <Notice tone="danger" title="No se pudo completar el cambio">
+            {params.error}
+          </Notice>
+        </div>
+      ) : null}
       {params.verificar ? (
         <div style={{ marginBottom: 16 }}>
           <Notice tone="info" title="Verifica tu cuenta para activar el plan Gratis">
@@ -65,8 +93,8 @@ export default async function PlanPage({
       {!stripe.configured ? (
         <div style={{ marginBottom: 16 }}>
           <Notice tone="warn" title="Cobros no activados">
-            El cobro aún no está activado en la plataforma. Escríbenos y lo activamos; mientras tanto, los
-            cambios de plan no pueden procesarse.
+            El cobro aún no está activado en la plataforma: faltan la clave secreta o el signing secret del
+            webhook. Escríbenos y lo activamos; mientras tanto, los cambios de plan no pueden procesarse.
           </Notice>
         </div>
       ) : null}

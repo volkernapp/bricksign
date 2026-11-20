@@ -1,0 +1,275 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { one } from "../lib/db";
+import { saveIntegration } from "../lib/integrations";
+import { getPlan } from "../lib/plans";
+import {
+  cancelSubscriptionAtPeriodEnd,
+  changeSubscriptionPlan,
+  claimWebhookEvent,
+  createSubscriptionCheckout,
+  stripeConfig,
+} from "../lib/stripe";
+import {
+  processStripeEvent,
+  resolveTenantForStripeObject,
+} from "../lib/stripe-webhook";
+import { createTenant, getTenant, updateTenant, type TenantRow } from "../lib/tenants";
+import { useTestEnv } from "./helpers/fake-env";
+
+// One binding set for the whole file: `ensureSchema` caches its promise, so a
+// fresh in-memory database per test would not be migrated again.
+useTestEnv();
+
+const originalFetch = globalThis.fetch;
+
+interface RecordedCall {
+  url: string;
+  method: string;
+  body: string;
+}
+
+let calls: RecordedCall[] = [];
+
+/** Replaces the Stripe API with a recorder and a per-path fake response. */
+function stubStripe(respond: (call: RecordedCall) => unknown): void {
+  calls = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const call: RecordedCall = {
+      url: String(input),
+      method: init?.method ?? "GET",
+      body: typeof init?.body === "string" ? init.body : "",
+    };
+    calls.push(call);
+    return new Response(JSON.stringify(respond(call)), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  }) as typeof fetch;
+}
+
+function formOf(call: RecordedCall): URLSearchParams {
+  return new URLSearchParams(call.body);
+}
+
+function restoreFetch(): void {
+  globalThis.fetch = originalFetch;
+}
+
+/** A paid workspace with a live subscription, as the webhook leaves it. */
+async function paidTenant(name: string): Promise<TenantRow> {
+  const tenant = await createTenant({ name, ownerSub: `user_${name}`, allowPaidPlan: true, planId: "premium" });
+  await updateTenant(tenant.id, {
+    plan_id: "premium",
+    subscription_status: "active",
+    stripe_customer_id: `cus_${name}`,
+    stripe_subscription_id: `sub_${name}`,
+  });
+  return (await getTenant(tenant.id))!;
+}
+
+test("el alta de autoservicio no puede crear un plan de pago", async () => {
+  await assert.rejects(
+    () => createTenant({ name: "Alta Premium", ownerSub: "user_alta", planId: "premium" }),
+    /planes de pago/i,
+  );
+  await assert.rejects(
+    () => createTenant({ name: "Alta Agencia", ownerSub: "user_alta2", planId: "agencia" }),
+    /planes de pago/i,
+  );
+  const free = await createTenant({ name: "Alta Gratis", ownerSub: "user_alta3" });
+  assert.equal(free.plan_id, "free");
+});
+
+test("los cobros exigen también el signing secret del webhook", async () => {
+  await saveIntegration("stripe", { secret_key: "sk_test_123" }, "test", true);
+  let config = await stripeConfig();
+  assert.equal(config.secretConfigured, true);
+  assert.equal(config.webhookConfigured, false);
+  assert.equal(config.configured, false);
+
+  await saveIntegration("stripe", { webhook_secret: "whsec_test_123" }, "test", true);
+  config = await stripeConfig();
+  assert.equal(config.webhookConfigured, true);
+  assert.equal(config.configured, true);
+});
+
+test("el checkout de un plan de pago aplica Stripe Tax con precios netos", async () => {
+  stubStripe(() => ({ id: "cs_test_1", url: "https://checkout.stripe.com/cs_test_1" }));
+  try {
+    const tenant = await createTenant({ name: "Checkout", ownerSub: "user_checkout" });
+    const plan = (await getPlan("premium"))!;
+    const result = await createSubscriptionCheckout({
+      tenant,
+      plan,
+      origin: "https://www.bricksign.es",
+      customerEmail: "cliente@example.test",
+    });
+
+    assert.equal(result.ok, true);
+    const session = calls.find((call) => call.url.endsWith("/checkout/sessions"));
+    assert.ok(session, "debe crear una Checkout Session");
+    const form = formOf(session!);
+    assert.equal(form.get("mode"), "subscription");
+    assert.equal(form.get("automatic_tax[enabled]"), "true");
+    assert.equal(form.get("billing_address_collection"), "required");
+    assert.equal(form.get("line_items[0][price_data][tax_behavior]"), "exclusive");
+    assert.equal(form.get("line_items[0][price_data][unit_amount]"), "1500");
+  } finally {
+    restoreFetch();
+  }
+});
+
+test("cambiar de plan actualiza la suscripción con prorrateo, sin abrir otra", async () => {
+  const tenant = await paidTenant("cambio");
+  const plan = (await getPlan("agencia"))!;
+
+  stubStripe((call) => {
+    if (call.url.endsWith("/subscriptions/sub_cambio") && call.method === "GET") {
+      return { id: "sub_cambio", items: { data: [{ id: "si_cambio" }] } };
+    }
+    if (call.url.endsWith("/prices")) return { id: "price_agencia" };
+    if (call.url.endsWith("/subscriptions/sub_cambio") && call.method === "POST") {
+      return { id: "sub_cambio", status: "active" };
+    }
+    throw new Error(`Llamada inesperada a Stripe: ${call.method} ${call.url}`);
+  });
+
+  try {
+    const result = await changeSubscriptionPlan({ tenant, plan });
+    assert.equal(result.ok, true);
+    assert.equal(
+      calls.filter((call) => call.url.endsWith("/checkout/sessions")).length,
+      0,
+      "no debe crear una segunda suscripción con Checkout",
+    );
+
+    const price = calls.find((call) => call.url.endsWith("/prices"));
+    assert.equal(formOf(price!).get("tax_behavior"), "exclusive");
+    assert.equal(formOf(price!).get("unit_amount"), "3900");
+
+    const update = calls.find(
+      (call) => call.url.endsWith("/subscriptions/sub_cambio") && call.method === "POST",
+    );
+    const form = formOf(update!);
+    assert.equal(form.get("items[0][id]"), "si_cambio");
+    assert.equal(form.get("items[0][price]"), "price_agencia");
+    assert.equal(form.get("proration_behavior"), "create_prorations");
+    assert.equal(form.get("payment_behavior"), "error_if_incomplete");
+    assert.equal(form.get("automatic_tax[enabled]"), "true");
+    assert.equal(form.get("metadata[plan_id]"), "agencia");
+
+    const cached = await one<{ stripe_price_id: string }>(
+      `SELECT stripe_price_id FROM plans WHERE id = ?`,
+      ["agencia"],
+    );
+    assert.equal(cached?.stripe_price_id, "price_agencia");
+  } finally {
+    restoreFetch();
+  }
+});
+
+test("bajar a Gratis cancela al final del periodo en vez de cobrar otro plan", async () => {
+  const tenant = await paidTenant("baja");
+
+  stubStripe(() => ({ id: "sub_baja", cancel_at_period_end: true }));
+  try {
+    const result = await cancelSubscriptionAtPeriodEnd(tenant);
+    assert.equal(result.ok, true);
+    const update = calls.find((call) => call.url.endsWith("/subscriptions/sub_baja"));
+    assert.equal(formOf(update!).get("cancel_at_period_end"), "true");
+  } finally {
+    restoreFetch();
+  }
+});
+
+test("el webhook resuelve el espacio por cliente y por suscripción", async () => {
+  const tenant = await paidTenant("resolver");
+
+  const byCustomer = await resolveTenantForStripeObject({ customer: `cus_resolver` });
+  assert.equal(byCustomer?.id, tenant.id);
+
+  const bySubscription = await resolveTenantForStripeObject({ subscription: `sub_resolver` });
+  assert.equal(bySubscription?.id, tenant.id);
+
+  const byMetadata = await resolveTenantForStripeObject({
+    metadata: { tenant_id: tenant.id },
+    customer: "cus_otro",
+  });
+  assert.equal(byMetadata?.id, tenant.id);
+});
+
+test("un evento repetido no se procesa dos veces", async () => {
+  const event = { id: "evt_repetido_1", type: "invoice.paid" };
+  assert.equal(await claimWebhookEvent("stripe", event, event), true);
+  assert.equal(await claimWebhookEvent("stripe", event, event), false);
+});
+
+test("la baja revierte el espacio al plan Gratis", async () => {
+  const tenant = await paidTenant("revierte");
+
+  await processStripeEvent({
+    id: "evt_baja_1",
+    type: "customer.subscription.deleted",
+    data: {
+      object: {
+        id: "sub_revierte",
+        object: "subscription",
+        customer: "cus_revierte",
+        status: "canceled",
+      },
+    },
+  });
+
+  const after = (await getTenant(tenant.id))!;
+  assert.equal(after.plan_id, "free");
+  assert.equal(after.subscription_status, "canceled");
+  assert.equal(after.stripe_subscription_id, null);
+  assert.equal(after.stripe_customer_id, "cus_revierte");
+});
+
+test("el impago se registra aunque la factura no lleve metadatos", async () => {
+  const tenant = await paidTenant("impago");
+
+  await processStripeEvent({
+    id: "evt_impago_1",
+    type: "invoice.payment_failed",
+    data: {
+      object: {
+        id: "in_impago",
+        object: "invoice",
+        customer: "cus_impago",
+      },
+    },
+  });
+
+  const after = (await getTenant(tenant.id))!;
+  assert.equal(after.subscription_status, "past_due");
+});
+
+test("la suscripción actualizada fija el plan y el final del periodo", async () => {
+  const tenant = await createTenant({ name: "Actualiza", ownerSub: "user_actualiza" });
+  await updateTenant(tenant.id, { stripe_customer_id: "cus_actualiza" });
+
+  await processStripeEvent({
+    id: "evt_actualiza_1",
+    type: "customer.subscription.updated",
+    data: {
+      object: {
+        id: "sub_actualiza",
+        object: "subscription",
+        customer: "cus_actualiza",
+        status: "active",
+        current_period_end: 1_800_000_000,
+        metadata: { plan_id: "premium" },
+      },
+    },
+  });
+
+  const after = (await getTenant(tenant.id))!;
+  assert.equal(after.plan_id, "premium");
+  assert.equal(after.subscription_status, "active");
+  assert.equal(after.stripe_subscription_id, "sub_actualiza");
+  assert.equal(after.current_period_end, new Date(1_800_000_000 * 1000).toISOString());
+});
