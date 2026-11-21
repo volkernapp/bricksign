@@ -25,7 +25,7 @@ export default function PrivacidadPage() {
         <h2>1. Responsable del tratamiento</h2>
         <p>
           El responsable del tratamiento de los datos recogidos a través de este sitio y del portal de la
-          aplicación es <strong>{legalValue("legalName")}</strong>, con NIF {legalValue("nif")} y domicilio
+          aplicación es <strong>{legalValue("legalName")}</strong>, con EIN {legalValue("nif")} y domicilio
           en {legalValue("address")}. Correo de
           contacto: <a className="link" href={`mailto:${LEGAL_ENTITY.email}`}>{LEGAL_ENTITY.email}</a>;
           correo para ejercer derechos:{" "}

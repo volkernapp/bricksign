@@ -43,7 +43,7 @@ export default function AvisoLegalPage() {
         <ul>
           <li><strong>Denominación social:</strong> {legalValue("legalName")}</li>
           <li><strong>Nombre comercial:</strong> {LEGAL_ENTITY.tradeName}</li>
-          <li><strong>NIF/CIF:</strong> {legalValue("nif")}</li>
+          <li><strong>NIF/EIN:</strong> {legalValue("nif")}</li>
           <li><strong>Domicilio:</strong> {legalValue("address")}</li>
           <li><strong>Correo electrónico:</strong> {legalValue("email")}</li>
           <li><strong>Teléfono:</strong> {legalValue("phone")}</li>

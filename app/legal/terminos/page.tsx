@@ -24,7 +24,7 @@ export default function TerminosPage() {
 
         <h2>1. Objeto y titular</h2>
         <p>
-          <strong>Titular del servicio:</strong> {legalValue("legalName")}, con NIF {legalValue("nif")} y
+          <strong>Titular del servicio:</strong> {legalValue("legalName")}, con EIN {legalValue("nif")} y
           domicilio en {legalValue("address")}. Correo de
           contacto: <a className="link" href={`mailto:${LEGAL_ENTITY.email}`}>{LEGAL_ENTITY.email}</a>. Los
           datos completos figuran en el <Link className="link" href="/legal/aviso-legal">aviso legal</Link>.

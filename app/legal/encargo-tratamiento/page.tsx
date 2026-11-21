@@ -52,7 +52,7 @@ export default function EncargoTratamientoPage() {
 
         <h2>Partes</h2>
         <p>
-          <strong>De una parte, el encargado:</strong> {legalValue("legalName")}, con NIF {legalValue("nif")} y
+          <strong>De una parte, el encargado:</strong> {legalValue("legalName")}, con EIN {legalValue("nif")} y
           domicilio en {legalValue("address")}, que presta el
           servicio <strong>{LEGAL_ENTITY.tradeName}</strong> (en adelante, «el Encargado» o{" "}
           «{LEGAL_ENTITY.tradeName}»).
