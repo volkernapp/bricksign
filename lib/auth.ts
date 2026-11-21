@@ -1,5 +1,14 @@
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 
+import {
+  SESSION_COOKIE,
+  SESSION_DAYS,
+  accountForSessionToken,
+  createSession,
+  destroySession,
+  ensureFreebuffAccount,
+} from "./accounts";
 import { audit } from "./audit";
 import { ensureSchema, one, run } from "./db";
 import { getAppEnv } from "./env";
@@ -20,21 +29,84 @@ export interface SessionUser {
   picture?: string;
 }
 
+/** Sesión propia (cookie `bs_session`), independiente de Freebuff. */
+async function localSessionUser(): Promise<SessionUser | null> {
+  try {
+    const token = (await cookies()).get(SESSION_COOKIE)?.value;
+    if (!token) return null;
+    const account = await accountForSessionToken(token);
+    if (!account) return null;
+    return {
+      sub: account.id,
+      email: account.email,
+      emailVerified: Boolean(account.email_verified_at),
+      name: account.name ?? undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function getSessionUser(): Promise<SessionUser | null> {
+  const local = await localSessionUser();
+  if (local) return local;
   try {
     const freebuff = await getFreebuff();
     const user = await freebuff.getUser();
     if (!user) return null;
-    return {
+    // Se conserva el sub de Freebuff para no perder espacios creados antes.
+    const account = await ensureFreebuffAccount({
       sub: user.sub,
       email: user.email,
-      emailVerified: user.email_verified,
       name: user.name,
+      verified: user.email_verified,
+    });
+    return {
+      sub: account.id,
+      email: account.email,
+      emailVerified: Boolean(account.email_verified_at),
+      name: account.name ?? user.name,
       picture: user.picture,
     };
   } catch {
     return null;
   }
+}
+
+/** Emite la cookie de sesión. Solo desde server actions o route handlers. */
+export async function startSession(userId: string): Promise<void> {
+  const requestHeaders = await headers();
+  const forwarded = requestHeaders.get("x-forwarded-for") ?? "";
+  const { token } = await createSession(userId, {
+    ip: requestHeaders.get("cf-connecting-ip") ?? forwarded.split(",")[0]?.trim() ?? null,
+    userAgent: requestHeaders.get("user-agent") ?? null,
+  });
+  const origin = (await getAppEnv()).APP_ORIGIN || process.env.APP_ORIGIN || "";
+  (await cookies()).set({
+    name: SESSION_COOKIE,
+    value: token,
+    httpOnly: true,
+    sameSite: "lax",
+    secure: origin ? origin.startsWith("https:") : true,
+    path: "/",
+    maxAge: SESSION_DAYS * 86_400,
+  });
+}
+
+export async function endSession(): Promise<void> {
+  const store = await cookies();
+  const token = store.get(SESSION_COOKIE)?.value;
+  if (token) await destroySession(token).catch(() => undefined);
+  const origin = (await getAppEnv()).APP_ORIGIN || process.env.APP_ORIGIN || "";
+  store.set({
+    name: SESSION_COOKIE,
+    value: "",
+    httpOnly: true,
+    sameSite: "lax",
+    secure: origin ? origin.startsWith("https:") : true,
+    path: "/",
+    maxAge: 0,
+  });
 }
 
 export interface TenantContext {

@@ -149,7 +149,7 @@ export function AppShell({
           <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
             {displayName}
           </div>
-          <form method="post" action="/auth/freebuff/signout">
+          <form method="post" action="/salir">
             <button type="submit" className="side-nav" style={{ padding: 0, background: "transparent", color: "rgba(255,255,255,.6)", border: 0, cursor: "pointer", fontSize: ".78rem", fontWeight: 600 }}>
               Cerrar sesión
             </button>
@@ -162,7 +162,7 @@ export function AppShell({
           <Logo href={variant === "sadmin" ? "/sadmin" : "/app"} sub={false} />
           <div className="row" style={{ gap: 8 }}>
             <span className="tiny" style={{ opacity: 0.75 }}>{initials}</span>
-            <form method="post" action="/auth/freebuff/signout">
+            <form method="post" action="/salir">
               <button
                 type="submit"
                 style={{ background: "rgba(255,255,255,.12)", border: 0, color: "#fff", borderRadius: 999, width: 30, height: 30, cursor: "pointer", fontSize: ".72rem", fontWeight: 700 }}

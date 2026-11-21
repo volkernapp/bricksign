@@ -35,12 +35,12 @@ const nextConfig: NextConfig = {
           destination: "/sadmin",
         },
         {
-          source: "/:path((?!app/|sadmin/|api/|_next/|auth/freebuff/|legal/|icons/|firmar/|verificar/|offline|manifest).*)",
+          source: "/:path((?!app/|sadmin/|api/|_next/|auth/|legal/|icons/|firmar/|verificar/|entrar|registro|recuperar|salir|offline|manifest).*)",
           has: [{ type: "header", key: "x-bricksign-surface", value: "app" }],
           destination: "/app/:path",
         },
         {
-          source: "/:path((?!app/|sadmin/|api/|_next/|auth/freebuff/|legal/|icons/|firmar/|verificar/|offline|manifest).*)",
+          source: "/:path((?!app/|sadmin/|api/|_next/|auth/|legal/|icons/|firmar/|verificar/|entrar|registro|recuperar|salir|offline|manifest).*)",
           has: [{ type: "header", key: "x-bricksign-surface", value: "sadmin" }],
           destination: "/sadmin/:path",
         },
