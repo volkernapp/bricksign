@@ -40,6 +40,10 @@ export type AppEnv = {
   APP_ORIGIN?: string;
   /** Optional strong secret for integration credential encryption. */
   INTEGRATIONS_ENCRYPTION_KEY?: string;
+  /** Claves de Stripe como secretos del Worker; mandan sobre las guardadas en la base de datos. */
+  STRIPE_SECRET_KEY?: string;
+  STRIPE_PUBLISHABLE_KEY?: string;
+  STRIPE_WEBHOOK_SECRET?: string;
   /**
    * ECDSA P-256 private key used to sign contracts, as base64 of the PKCS#8 DER
    * (a PEM body is also accepted). Must come from Sites → Secrets.
@@ -62,6 +66,9 @@ const FALLBACK_KEYS = [
   "FREEBUFF_ISSUER",
   "APP_ORIGIN",
   "INTEGRATIONS_ENCRYPTION_KEY",
+  "STRIPE_SECRET_KEY",
+  "STRIPE_PUBLISHABLE_KEY",
+  "STRIPE_WEBHOOK_SECRET",
   "SIGNING_PRIVATE_KEY",
   "SUPERADMIN_EMAILS",
   "NORM_WATCH_TOKEN",

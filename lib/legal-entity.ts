@@ -27,6 +27,13 @@ export const LEGAL_ENTITY = {
   activity: "Desarrollo y comercialización de software (SaaS) para la elaboración y firma de contratos inmobiliarios",
 };
 
+/**
+ * Versión vigente de los términos de uso. Se guarda con cada aceptación para
+ * poder demostrar bajo qué texto contrató cada espacio de trabajo; cámbiala
+ * cuando modifiques el contenido de /legal/terminos.
+ */
+export const TERMS_VERSION = "2026-11-21";
+
 /** Valor visible de un campo del titular: el dato real o el marcador si aún falta. */
 export function legalValue(field: keyof typeof LEGAL_ENTITY): string {
   return LEGAL_ENTITY[field].trim() || "Pendiente de completar";

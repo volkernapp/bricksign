@@ -289,6 +289,18 @@ CREATE TABLE IF NOT EXISTS norm_changes (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_norm_changes_created ON norm_changes(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS terms_acceptances (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT,
+  user_sub TEXT NOT NULL,
+  email TEXT,
+  terms_version TEXT NOT NULL,
+  accepted_at TEXT NOT NULL,
+  ip TEXT,
+  user_agent TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_terms_acceptances_tenant ON terms_acceptances(tenant_id, accepted_at DESC);
 `;
 
 export const PLAN_SEEDS: Array<Record<string, unknown>> = [

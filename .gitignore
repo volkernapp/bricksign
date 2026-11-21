@@ -27,3 +27,4 @@ nopublicable.txt
 
 # Artefactos locales (bundle de respaldo): no van al repositorio
 /artifacts/
+.secrets/

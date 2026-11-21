@@ -44,7 +44,11 @@ export default async function OnboardingPage({
 
         {params.error ? (
           <div style={{ marginBottom: 16 }}>
-            <Notice tone="danger">El nombre del espacio debe tener al menos 2 caracteres.</Notice>
+            <Notice tone="danger">
+              {params.error === "terminos"
+                ? "Para crear el espacio de trabajo tienes que aceptar los términos de uso y la política de privacidad."
+                : "El nombre del espacio debe tener al menos 2 caracteres."}
+            </Notice>
           </div>
         ) : null}
 
@@ -108,6 +112,21 @@ export default async function OnboardingPage({
             Tu espacio se crea con almacenamiento aislado y su propio registro de auditoría desde el primer
             contrato. No hay nada que configurar.
           </p>
+
+          <label className="row" style={{ gap: 8, alignItems: "flex-start" }}>
+            <input type="checkbox" name="terms" required style={{ marginTop: 3 }} />
+            <span className="small">
+              He leído y acepto los{" "}
+              <Link className="link" href="/legal/terminos" target="_blank" rel="noopener noreferrer">
+                términos de uso
+              </Link>{" "}
+              y la{" "}
+              <Link className="link" href="/legal/privacidad" target="_blank" rel="noopener noreferrer">
+                política de privacidad
+              </Link>
+              .
+            </span>
+          </label>
 
           <div className="row-between">
             <p className="tiny muted">

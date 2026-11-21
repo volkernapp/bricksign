@@ -114,9 +114,11 @@ export default function AvisoLegalPage() {
 
         <h2>9. Legislación aplicable y jurisdicción</h2>
         <p>
-          Este aviso se rige por la legislación española. Para consumidores, la competencia judicial será la
-          que determine la normativa de consumo aplicable. Para profesionales, las partes se someten a los
-          Juzgados y Tribunales de Madrid, salvo pacto distinto por escrito.
+          Este aviso se rige por la legislación española. Para profesionales y empresas, las controversias se
+          resolverán mediante arbitraje administrado por la Corte de Arbitraje de Madrid (CIMA), conforme a su
+          reglamento, con sede en Madrid y en idioma español, con renuncia expresa a la jurisdicción ordinaria
+          salvo para la ejecución del laudo. Para consumidores, la competencia judicial será la que determine la
+          normativa de consumo aplicable.
         </p>
 
         <h2>10. Contacto</h2>

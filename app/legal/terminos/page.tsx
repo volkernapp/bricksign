@@ -127,12 +127,37 @@ export default function TerminosPage() {
 
         <h2>10. Ley aplicable y resolución de conflictos</h2>
         <p>
-          Estos términos se rigen por la legislación española. Para consumidores, la competencia judicial será
-          la que determine la normativa de consumo aplicable. Para profesionales, las partes se someten a los
-          Juzgados y Tribunales de Madrid, salvo pacto distinto por escrito.
+          Estos términos se rigen por la legislación española. Para profesionales y empresas, toda controversia
+          derivada de la interpretación, ejecución o terminación del contrato se resolverá mediante arbitraje
+          administrado por la Corte de Arbitraje de Madrid (CIMA), conforme a su reglamento, con sede en Madrid y
+          en idioma español; las partes renuncian expresamente a la jurisdicción ordinaria, salvo para la
+          ejecución del laudo. Para consumidores, la competencia será la que determine la normativa de consumo
+          aplicable —en particular, los juzgados de su domicilio— y podrán acudir al sistema arbitral de consumo
+          cuando el prestador esté adherido a él.
         </p>
 
-        <h2>11. Encargo del tratamiento</h2>
+        <h2>11. Desistimiento y reembolsos</h2>
+        <p>
+          Si contratas como consumidor, puedes desistir del contrato en los 14 días naturales siguientes a su
+          celebración sin necesidad de justificar la decisión y sin penalización. Para ejercer el derecho,
+          escríbenos a <a className="link" href={`mailto:${LEGAL_ENTITY.email}`}>{LEGAL_ENTITY.email}</a>{" "}
+          indicando tu nombre, el espacio de trabajo y la fecha de contratación, o utiliza el formulario tipo de
+          desistimiento publicado por la Comisión Europea. El reembolso se abonará por el mismo medio de pago en
+          un plazo máximo de 14 días desde la solicitud.
+        </p>
+        <p>
+          Si pides el acceso inmediato al servicio y renuncias expresamente al derecho de desistimiento antes de
+          que transcurra el plazo, la prestación se entiende iniciada con tu consentimiento y no procede el
+          reembolso una vez comenzada, sin perjuicio de los derechos que te reconozca la normativa de consumo.
+        </p>
+        <p>
+          Fuera del plazo de desistimiento, las suscripciones mensuales pueden cancelarse en cualquier momento y
+          la cancelación surte efecto al final del periodo ya abonado; no se reembolsan periodos iniciados, salvo
+          error de facturación o interrupción prolongada imputable a {LEGAL_ENTITY.tradeName}. El plan Gratis no
+          genera cargo alguno.
+        </p>
+
+        <h2>12. Encargo del tratamiento</h2>
         <p>
           Para los datos personales incluidos en los contratos de sus clientes, {LEGAL_ENTITY.tradeName}
           actúa como encargado del tratamiento y el cliente como responsable. Las condiciones de ese encargo
@@ -141,7 +166,7 @@ export default function TerminosPage() {
           que se suscribe con cada agencia o despacho.
         </p>
 
-        <h2>12. Contacto</h2>
+        <h2>13. Contacto</h2>
         <p>
           Para cualquier consulta sobre estos términos:{" "}
           <a className="link" href={`mailto:${LEGAL_ENTITY.email}`}>{LEGAL_ENTITY.email}</a>.

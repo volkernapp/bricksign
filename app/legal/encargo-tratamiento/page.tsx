@@ -208,9 +208,11 @@ export default function EncargoTratamientoPage() {
 
         <h3>12. Legislación aplicable y jurisdicción</h3>
         <p>
-          Este Contrato se rige por la legislación española. Para profesionales, las partes se someten a los
-          Juzgados y Tribunales de Madrid, salvo pacto distinto por escrito. Para consumidores, la
-          competencia será la que determine la normativa de consumo aplicable.
+          Este Contrato se rige por la legislación española. Para profesionales, las controversias se resolverán
+          mediante arbitraje administrado por la Corte de Arbitraje de Madrid (CIMA), conforme a su reglamento,
+          con sede en Madrid y en idioma español, con renuncia expresa a la jurisdicción ordinaria salvo para la
+          ejecución del laudo. Para consumidores, la competencia será la que determine la normativa de consumo
+          aplicable.
         </p>
 
         <h2>Anexo I · Detalle del tratamiento</h2>

@@ -1,3 +1,4 @@
+import { getAppEnv } from "./env";
 import { getIntegrationSecrets } from "./integrations";
 import { hmacSha256Hex, timingSafeEqual } from "./hash";
 import { newId, nowIso, run, runResult } from "./db";
@@ -15,15 +16,17 @@ export interface StripeConfig {
 }
 
 export async function stripeConfig(): Promise<StripeConfig> {
-  const secrets = await getIntegrationSecrets("stripe");
-  const secretKey = secrets.secret_key ?? "";
-  const webhookSecret = secrets.webhook_secret ?? "";
+  const [secrets, env] = await Promise.all([getIntegrationSecrets("stripe"), getAppEnv()]);
+  // Los secretos del Worker mandan sobre lo guardado en la base de datos: así la
+  // clave live no viaja por /sadmin y rotarla es cambiar un secreto y desplegar.
+  const secretKey = env.STRIPE_SECRET_KEY || secrets.secret_key || "";
+  const webhookSecret = env.STRIPE_WEBHOOK_SECRET || secrets.webhook_secret || "";
   return {
     configured: Boolean(secretKey && webhookSecret),
     secretConfigured: Boolean(secretKey),
     webhookConfigured: Boolean(webhookSecret),
     secretKey,
-    publishableKey: secrets.publishable_key ?? "",
+    publishableKey: env.STRIPE_PUBLISHABLE_KEY || secrets.publishable_key || "",
     webhookSecret,
   };
 }
