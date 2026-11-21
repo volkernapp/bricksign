@@ -8,23 +8,23 @@
  */
 export const LEGAL_ENTITY = {
   /** Denominación social exacta, o nombre y apellidos si es autónomo. */
-  legalName: "",
+  legalName: "Dimension eXpert LLC",
   /** Nombre comercial con el que se presta el servicio. */
   tradeName: "BrickSign",
   /** NIF o CIF con la letra de control. */
-  nif: "",
+  nif: "35-2823149",
   /** Domicilio fiscal completo: calle, número, CP, municipio, provincia, país. */
-  address: "",
+  address: "Anillo Fray Junípero Serra 9200, Piso 7, El Marqués, Querétaro 76146, México",
   /** Teléfono de atención al público. */
-  phone: "",
+  phone: "+1 214 444 3548",
   /** Correo de contacto general. */
-  email: "hola@bricksign.es",
+  email: "info@bricksign.es",
   /** Correo para ejercer derechos de protección de datos. */
   privacyEmail: "privacidad@bricksign.es",
   /** Datos de inscripción registral (solo sociedades). */
-  registry: "",
+  registry: "Inscrita en el Estado de Delaware con el número 20233525664",
   /** Actividad o epígrafe IAE/CNAE. */
-  activity: "",
+  activity: "Desarrollo y comercialización de software (SaaS) para la elaboración y firma de contratos inmobiliarios",
 };
 
 /** Valor visible de un campo del titular: el dato real o el marcador si aún falta. */

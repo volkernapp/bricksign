@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { Logo } from "@/components/logo";
 import { CONTRACT_TYPES } from "@/lib/contracts";
+import { LEGAL_ENTITY } from "@/lib/legal-entity";
 import { formatPrice, getPlans, planFeatures, type Plan } from "@/lib/plans";
 import { PLAN_SEEDS } from "@/lib/schema";
 
@@ -377,7 +378,7 @@ Authorization: Bearer bs_live_…
           </div>
           <div>
             <p className="footer-title">Contacto</p>
-            <a href="mailto:hola@bricksign.es">hola@bricksign.es</a>
+            <a href={`mailto:${LEGAL_ENTITY.email}`}>{LEGAL_ENTITY.email}</a>
             <p className="tiny muted" style={{ marginTop: 10 }}>© {year} BrickSign</p>
           </div>
         </div>
