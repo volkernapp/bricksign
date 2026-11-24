@@ -5,6 +5,7 @@ import { Logo } from "@/components/logo";
 import { SubmitButton } from "@/components/submit-button";
 import { Notice } from "@/components/ui";
 import { normalizeEmail } from "@/lib/accounts";
+import { LEGAL_ENTITY } from "@/lib/legal-entity";
 
 import { resendVerificationAction, verifyEmailAction } from "./actions";
 
@@ -16,6 +17,7 @@ const ERRORS: Record<string, string> = {
   codigo: "El código no es válido o ha caducado. Puedes pedir otro.",
   rate: "Espera un minuto antes de pedir otro código.",
   envio: "No se pudo enviar el correo. Inténtalo de nuevo en un minuto.",
+  correo: `Ahora mismo no podemos enviar correos. Escríbenos a ${LEGAL_ENTITY.email} y lo resolvemos.`,
 };
 
 export default async function VerificarPage({
@@ -26,6 +28,8 @@ export default async function VerificarPage({
   const params = await searchParams;
   const email = normalizeEmail(params.email ?? "");
   if (!email) redirect("/registro");
+  // Afirmar "hemos enviado el código" junto al error de envío confunde.
+  const sendFailed = params.error === "envio" || params.error === "correo";
 
   return (
     <div style={{ minHeight: "100dvh", display: "grid", placeItems: "center", padding: 24 }}>
@@ -37,7 +41,15 @@ export default async function VerificarPage({
           <p className="eyebrow">Confirma tu email</p>
           <h1 style={{ fontSize: "1.7rem", margin: "6px 0 8px" }}>Revisa tu correo</h1>
           <p className="small muted" style={{ marginBottom: 18 }}>
-            Hemos enviado un código de 6 dígitos a <strong>{email}</strong>. Caduca en 10 minutos.
+            {sendFailed ? (
+              <>
+                No hemos podido enviar el código a <strong>{email}</strong>.
+              </>
+            ) : (
+              <>
+                Hemos enviado un código de 6 dígitos a <strong>{email}</strong>. Caduca en 10 minutos.
+              </>
+            )}
           </p>
 
           {params.error ? (

@@ -53,7 +53,8 @@ export async function registerAccountAction(formData: FormData) {
     purpose: "verify",
     name: result.account.name,
   });
-  if (!sent.ok) redirect(`${verifyUrl}&error=envio`);
+  // Sin correo configurado reintentar no sirve: se distingue del fallo temporal.
+  if (!sent.ok) redirect(`${verifyUrl}&error=${sent.configured ? "envio" : "correo"}`);
 
   redirect(verifyUrl);
 }

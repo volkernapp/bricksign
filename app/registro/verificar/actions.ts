@@ -47,6 +47,7 @@ export async function resendVerificationAction(formData: FormData) {
     purpose: "verify",
     name: account?.name ?? null,
   });
-  if (!sent.ok) redirect(`${back}&error=envio`);
+  // Sin correo configurado reintentar no sirve: se distingue del fallo temporal.
+  if (!sent.ok) redirect(`${back}&error=${sent.configured ? "envio" : "correo"}`);
   redirect(`${back}&enviado=1`);
 }
