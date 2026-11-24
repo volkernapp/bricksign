@@ -31,6 +31,24 @@ export async function stripeConfig(): Promise<StripeConfig> {
   };
 }
 
+/**
+ * Valida la clave secreta con una llamada de solo lectura al saldo de la cuenta
+ * (`GET /v1/balance`), para saber si sirve sin esperar a una compra.
+ * "unset" = no hay clave; "invalid" = Stripe la rechaza o no se pudo comprobar
+ * (red caída, límite de peticiones o error del proveedor).
+ */
+export async function stripeKeyStatus(): Promise<"ready" | "invalid" | "unset"> {
+  const { secretKey } = await stripeConfig();
+  if (!secretKey) return "unset";
+  try {
+    const result = await stripeRequest(secretKey, "/balance", {}, "GET");
+    return result.ok ? "ready" : "invalid";
+  } catch {
+    // Un fallo de red no debe tumbar /api/health: se informa como no válida.
+    return "invalid";
+  }
+}
+
 type FormValue = string | number | boolean | undefined | null;
 interface FormRecord {
   [key: string]: FormValue | FormRecord;

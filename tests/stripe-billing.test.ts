@@ -10,6 +10,7 @@ import {
   claimWebhookEvent,
   createSubscriptionCheckout,
   stripeConfig,
+  stripeKeyStatus,
 } from "../lib/stripe";
 import {
   processStripeEvent,
@@ -93,6 +94,36 @@ test("los cobros exigen también el signing secret del webhook", async () => {
   config = await stripeConfig();
   assert.equal(config.webhookConfigured, true);
   assert.equal(config.configured, true);
+});
+
+test("la salud comprueba la clave de Stripe con una llamada de solo lectura", async () => {
+  await saveIntegration("stripe", {}, "test", false);
+  assert.equal(await stripeKeyStatus(), "unset");
+
+  await saveIntegration("stripe", { secret_key: "sk_test_salud" }, "test", true);
+  stubStripe(() => ({ object: "balance", available: [] }));
+  try {
+    assert.equal(await stripeKeyStatus(), "ready");
+    assert.equal(calls.length, 1, "una sola petición a Stripe");
+    assert.equal(calls[0].url, "https://api.stripe.com/v1/balance");
+    assert.equal(calls[0].method, "GET");
+    assert.equal(calls[0].body, "", "comprobar la clave no debe escribir en Stripe");
+  } finally {
+    restoreFetch();
+  }
+
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify({ error: { message: "Invalid API Key provided" } }), {
+      status: 401,
+      headers: { "Content-Type": "application/json" },
+    })) as typeof fetch;
+  try {
+    assert.equal(await stripeKeyStatus(), "invalid");
+  } finally {
+    restoreFetch();
+    // Deja las claves que esperan las pruebas siguientes del cobro.
+    await saveIntegration("stripe", { secret_key: "sk_test_123", webhook_secret: "whsec_test_123" }, "test", true);
+  }
 });
 
 test("el checkout de un plan de pago aplica Stripe Tax con precios netos", async () => {
