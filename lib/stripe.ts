@@ -1,34 +1,93 @@
 import { getAppEnv } from "./env";
 import { getIntegrationSecrets } from "./integrations";
 import { hmacSha256Hex, timingSafeEqual } from "./hash";
-import { newId, nowIso, run, runResult } from "./db";
+import { metaGet, metaSet, newId, nowIso, run, runResult } from "./db";
 import type { Plan } from "./plans";
 import type { TenantRow } from "./tenants";
 
+export type StripeMode = "test" | "live";
+
+const STRIPE_MODE_KEY = "stripe_mode";
+
+type StripeSecretName =
+  | "STRIPE_SECRET_KEY"
+  | "STRIPE_PUBLISHABLE_KEY"
+  | "STRIPE_WEBHOOK_SECRET"
+  | "STRIPE_TEST_SECRET_KEY"
+  | "STRIPE_TEST_PUBLISHABLE_KEY"
+  | "STRIPE_TEST_WEBHOOK_SECRET";
+
+/** Cada modo usa su propio par de secretos; el switch elige cuál está activo. */
+const MODE_SECRETS: Record<
+  StripeMode,
+  { secret: StripeSecretName; publishable: StripeSecretName; webhook: StripeSecretName }
+> = {
+  test: {
+    secret: "STRIPE_TEST_SECRET_KEY",
+    publishable: "STRIPE_TEST_PUBLISHABLE_KEY",
+    webhook: "STRIPE_TEST_WEBHOOK_SECRET",
+  },
+  live: {
+    secret: "STRIPE_SECRET_KEY",
+    publishable: "STRIPE_PUBLISHABLE_KEY",
+    webhook: "STRIPE_WEBHOOK_SECRET",
+  },
+};
+
+/** Modo guardado en superadmin; `null` si nunca se ha elegido. */
+async function storedStripeMode(): Promise<StripeMode | null> {
+  const value = await metaGet(STRIPE_MODE_KEY);
+  return value === "test" || value === "live" ? value : null;
+}
+
+export async function setStripeMode(mode: StripeMode): Promise<void> {
+  await metaSet(STRIPE_MODE_KEY, mode);
+}
+
 export interface StripeConfig {
-  /** Verdadero solo si hay clave secreta y secreto de webhook. */
+  /** Se puede cobrar: clave secreta y signing secret del modo activo. */
   configured: boolean;
   secretConfigured: boolean;
   webhookConfigured: boolean;
   secretKey: string;
   publishableKey: string;
   webhookSecret: string;
+  /** Modo activo. Sin elección guardada se mantiene Producción. */
+  mode: StripeMode;
+  /** Secretos que usa el modo activo, para nombrarlos en superadmin. */
+  secretNames: { secret: StripeSecretName; publishable: StripeSecretName; webhook: StripeSecretName };
 }
 
 export async function stripeConfig(): Promise<StripeConfig> {
   const [secrets, env] = await Promise.all([getIntegrationSecrets("stripe"), getAppEnv()]);
-  // Los secretos del Worker mandan sobre lo guardado en la base de datos: así la
-  // clave live no viaja por /sadmin y rotarla es cambiar un secreto y desplegar.
-  const secretKey = env.STRIPE_SECRET_KEY || secrets.secret_key || "";
-  const webhookSecret = env.STRIPE_WEBHOOK_SECRET || secrets.webhook_secret || "";
+  const mode = (await storedStripeMode()) ?? "live";
+  const names = MODE_SECRETS[mode];
+  // Lo guardado en la base de datos es anterior a los secretos y solo vale para
+  // Producción: Test exige su propio par para no acabar cobrando de verdad.
+  const legacy = mode === "live" ? secrets : {};
+  const secretKey = env[names.secret] || legacy.secret_key || "";
+  const webhookSecret = env[names.webhook] || legacy.webhook_secret || "";
   return {
     configured: Boolean(secretKey && webhookSecret),
     secretConfigured: Boolean(secretKey),
     webhookConfigured: Boolean(webhookSecret),
     secretKey,
-    publishableKey: env.STRIPE_PUBLISHABLE_KEY || secrets.publishable_key || "",
+    publishableKey: env[names.publishable] || legacy.publishable_key || "",
     webhookSecret,
+    mode,
+    secretNames: names,
   };
+}
+
+/**
+ * Motivo por el que no se puede cobrar, o `null` si todo está listo. Los cuatro
+ * caminos de facturación comparten este mensaje para no repetir el diagnóstico.
+ */
+export function stripeBlockReason(config: StripeConfig): string | null {
+  if (config.configured) return null;
+  return config.secretConfigured
+    ? "Los cobros están a medias: falta el signing secret del webhook y sin él los pagos no activan el plan."
+    : "Los cobros no están configurados. Un administrador de la plataforma debe activarlos.";
 }
 
 /**
@@ -130,14 +189,8 @@ export async function createSubscriptionCheckout(input: {
   customerEmail?: string | null;
 }): Promise<CheckoutResult> {
   const config = await stripeConfig();
-  if (!config.configured) {
-    return {
-      ok: false,
-      error: config.secretConfigured
-        ? "Falta el secreto del webhook de Stripe: sin él los pagos no activan el plan."
-        : "Los cobros no están configurados. Un administrador de la plataforma debe activarlos.",
-    };
-  }
+  const blocked = stripeBlockReason(config);
+  if (blocked) return { ok: false, error: blocked };
 
   const isFree = input.plan.price_cents === 0;
   const successUrl = `${input.origin}/app/plan?checkout=ok&plan=${input.plan.id}`;
@@ -205,7 +258,8 @@ export async function createBillingPortalSession(
   origin: string,
 ): Promise<{ ok: boolean; url?: string; error?: string }> {
   const config = await stripeConfig();
-  if (!config.configured) return { ok: false, error: "Los cobros no están configurados." };
+  const blocked = stripeBlockReason(config);
+  if (blocked) return { ok: false, error: blocked };
   if (!tenant.stripe_customer_id) {
     return { ok: false, error: "Todavía no hay una suscripción de pago asociada a este espacio." };
   }
@@ -279,9 +333,8 @@ export async function changeSubscriptionPlan(input: {
   plan: Plan;
 }): Promise<PlanChangeResult> {
   const config = await stripeConfig();
-  if (!config.configured) {
-    return { ok: false, error: "Los cobros no están configurados." };
-  }
+  const blocked = stripeBlockReason(config);
+  if (blocked) return { ok: false, error: blocked };
   if (!input.tenant.stripe_subscription_id) {
     return { ok: false, error: "Este espacio no tiene una suscripción de pago activa." };
   }
@@ -328,9 +381,8 @@ export async function changeSubscriptionPlan(input: {
  */
 export async function cancelSubscriptionAtPeriodEnd(tenant: TenantRow): Promise<PlanChangeResult> {
   const config = await stripeConfig();
-  if (!config.configured) {
-    return { ok: false, error: "Los cobros no están configurados." };
-  }
+  const blocked = stripeBlockReason(config);
+  if (blocked) return { ok: false, error: blocked };
   if (!tenant.stripe_subscription_id) {
     return { ok: false, error: "Este espacio no tiene una suscripción de pago activa." };
   }

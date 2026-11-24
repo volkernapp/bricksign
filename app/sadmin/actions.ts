@@ -8,6 +8,7 @@ import { claimSuperadmin, isSuperadmin, requireSession, requireSuperadmin } from
 import { newId, nowIso, run } from "@/lib/db";
 import { saveIntegration } from "@/lib/integrations";
 import { getPlan } from "@/lib/plans";
+import { setStripeMode } from "@/lib/stripe";
 import { createDedicatedDatabase } from "@/lib/tenant-db";
 import { createTenant, getTenant, tenantDb, updateTenant } from "@/lib/tenants";
 
@@ -41,6 +42,24 @@ export async function saveIntegrationAction(formData: FormData) {
   });
   revalidatePath("/sadmin/integraciones");
   redirect("/sadmin/integraciones?ok=1");
+}
+
+export async function saveStripeModeAction(formData: FormData) {
+  const admin = await requireSuperadmin();
+  const requested = String(formData.get("mode") ?? "");
+  if (requested !== "test" && requested !== "live") redirect("/sadmin/integraciones?error=modo");
+  const mode = requested === "live" ? "live" : "test";
+  await setStripeMode(mode);
+  await audit({
+    actorSub: admin.sub,
+    actorEmail: admin.email ?? null,
+    action: "integration.stripe_mode",
+    entity: "integration",
+    entityId: "stripe",
+    meta: { mode },
+  });
+  revalidatePath("/sadmin/integraciones");
+  redirect("/sadmin/integraciones?ok=stripe");
 }
 
 export async function updatePlanAction(formData: FormData) {

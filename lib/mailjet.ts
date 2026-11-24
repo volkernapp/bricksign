@@ -17,6 +17,48 @@ export interface MailResult {
   configured: boolean;
 }
 
+interface MailjetSendError {
+  ErrorIdentifier?: string;
+  ErrorCode?: string;
+  StatusCode?: number;
+  ErrorMessage?: string;
+  ErrorRelatedTo?: string[];
+}
+
+interface MailjetSendPayload {
+  Messages?: Array<{
+    Status?: string;
+    To?: Array<{ MessageID?: string | number; MessageIDV2?: string }>;
+    Errors?: MailjetSendError[];
+  }>;
+  ErrorMessage?: string;
+  ErrorCode?: string;
+}
+
+/**
+ * Motivo del rechazo tal cual lo devuelve Mailjet, con su código, el campo
+ * afectado y el estado HTTP: es lo que permite distinguir un remitente sin
+ * validar de unas credenciales erróneas sin adivinar.
+ */
+export function mailjetFailureDetail(input: {
+  status: number;
+  statusText?: string;
+  payload: MailjetSendPayload | null;
+}): string {
+  const { status, statusText, payload } = input;
+  const error = payload?.Messages?.[0]?.Errors?.[0];
+  const message = error?.ErrorMessage ?? payload?.ErrorMessage ?? "";
+  const code = error?.ErrorCode ?? error?.ErrorIdentifier ?? payload?.ErrorCode ?? "";
+  const http = `HTTP ${status}${statusText ? ` ${statusText}` : ""}`;
+  // Un 2xx sin Status "success" no trae mensaje: se dice que Mailjet no confirmó.
+  const head = message || (status >= 200 && status < 300 ? "Mailjet no confirmó el envío" : http);
+  const parts = [head];
+  if (code) parts.push(`código ${code}`);
+  if (error?.ErrorRelatedTo?.length) parts.push(`campo ${error.ErrorRelatedTo.join(", ")}`);
+  if (message && !(status >= 200 && status < 300)) parts.push(http);
+  return parts.join(" · ");
+}
+
 export async function mailjetConfig(): Promise<{
   configured: boolean;
   apiKey: string;
@@ -102,17 +144,13 @@ export async function sendEmail(input: {
       },
       body: JSON.stringify({ Messages: [message] }),
     });
-    const payload = (await response.json().catch(() => ({}))) as {
-      Messages?: Array<{
-        Status?: string;
-        To?: Array<{ MessageID?: string | number; MessageIDV2?: string }>;
-        Errors?: Array<{ ErrorMessage?: string }>;
-      }>;
-      ErrorMessage?: string;
-    };
-    const first = payload.Messages?.[0];
+    const payload = (await response.json().catch(() => null)) as MailjetSendPayload | null;
+    const first = payload?.Messages?.[0];
     const ok = response.ok && first?.Status === "success";
     const providerId = first?.To?.[0]?.MessageIDV2 ?? String(first?.To?.[0]?.MessageID ?? "");
+    const failure = ok
+      ? null
+      : mailjetFailureDetail({ status: response.status, statusText: response.statusText, payload });
     await run(
       `INSERT INTO email_log (id, tenant_id, contract_id, to_email, subject, status, provider_id, error, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -124,20 +162,15 @@ export async function sendEmail(input: {
         input.subject,
         ok ? "sent" : "failed",
         providerId || null,
-        ok ? null : (first?.Errors?.[0]?.ErrorMessage ?? payload.ErrorMessage ?? `HTTP ${response.status}`),
+        failure,
         nowIso(),
       ],
     );
-    if (!ok) {
-      return {
-        ok: false,
-        configured: true,
-        error: first?.Errors?.[0]?.ErrorMessage ?? payload.ErrorMessage ?? `Mailjet HTTP ${response.status}`,
-      };
-    }
+    if (!ok) return { ok: false, configured: true, error: failure ?? undefined };
     return { ok: true, configured: true, providerId };
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Error desconocido del servicio de correo";
+    const detail = error instanceof Error ? error.message : "error desconocido";
+    const message = `No se pudo contactar con Mailjet: ${detail}`;
     await run(
       `INSERT INTO email_log (id, tenant_id, contract_id, to_email, subject, status, error, created_at)
        VALUES (?, ?, ?, ?, ?, 'failed', ?, ?)`,

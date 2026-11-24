@@ -90,6 +90,13 @@ export default async function PlanPage({
           </Notice>
         </div>
       ) : null}
+      {stripe.mode === "test" ? (
+        <div style={{ marginBottom: 16 }}>
+          <Notice tone="info" title="Modo de prueba">
+            Esta instalación cobra en modo de prueba de Stripe: los pagos se simulan y no se cobra dinero real.
+          </Notice>
+        </div>
+      ) : null}
       {!stripe.configured ? (
         <div style={{ marginBottom: 16 }}>
           <Notice tone="warn" title="Cobros no activados">

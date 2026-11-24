@@ -46,10 +46,14 @@ export type AppEnv = {
   /** Remitente de los correos transaccionales (email y nombre visible). */
   EMAIL_SENDER?: string;
   EMAIL_SENDER_NAME?: string;
-  /** Claves de Stripe como secretos del Worker; mandan sobre las guardadas en la base de datos. */
+  /** Claves de Stripe en producción (modo Live) como secretos del Worker. */
   STRIPE_SECRET_KEY?: string;
   STRIPE_PUBLISHABLE_KEY?: string;
   STRIPE_WEBHOOK_SECRET?: string;
+  /** Claves del modo Test: el switch de superadmin elige cuál de los dos pares se usa. */
+  STRIPE_TEST_SECRET_KEY?: string;
+  STRIPE_TEST_PUBLISHABLE_KEY?: string;
+  STRIPE_TEST_WEBHOOK_SECRET?: string;
   /**
    * ECDSA P-256 private key used to sign contracts, as base64 of the PKCS#8 DER
    * (a PEM body is also accepted). Must come from Sites → Secrets.
@@ -79,6 +83,9 @@ const FALLBACK_KEYS = [
   "STRIPE_SECRET_KEY",
   "STRIPE_PUBLISHABLE_KEY",
   "STRIPE_WEBHOOK_SECRET",
+  "STRIPE_TEST_SECRET_KEY",
+  "STRIPE_TEST_PUBLISHABLE_KEY",
+  "STRIPE_TEST_WEBHOOK_SECRET",
   "SIGNING_PRIVATE_KEY",
   "SUPERADMIN_EMAILS",
   "NORM_WATCH_TOKEN",

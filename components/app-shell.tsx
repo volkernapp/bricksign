@@ -47,6 +47,7 @@ const SADMIN_NAV: Array<{ group: string; items: NavItem[] }> = [
     group: "Operación",
     items: [
       { href: "/sadmin/integraciones", label: "Integraciones", icon: "⚡" },
+      { href: "/sadmin/envios", label: "Envíos de correo", icon: "✉" },
       { href: "/sadmin/normativa", label: "Vigilancia normativa", icon: "§" },
       { href: "/sadmin/auditoria", label: "Auditoría", icon: "❑" },
     ],
@@ -66,6 +67,7 @@ const MOBILE_SADMIN_NAV: NavItem[] = [
   { href: "/sadmin/clientes", label: "Clientes", icon: "▣" },
   { href: "/sadmin/planes", label: "Planes", icon: "◈" },
   { href: "/sadmin/integraciones", label: "Integr.", icon: "⚡" },
+  { href: "/sadmin/envios", label: "Envíos", icon: "✉" },
   { href: "/sadmin/normativa", label: "BOE", icon: "§" },
   { href: "/sadmin/auditoria", label: "Auditoría", icon: "❑" },
 ];
