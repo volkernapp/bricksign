@@ -16,6 +16,17 @@ const CODE_MINUTES = 10;
 const CODE_MAX_ATTEMPTS = 5;
 const RESEND_SECONDS = 60;
 const PASSWORD_ITERATIONS = 210_000;
+/**
+ * Cloudflare rechaza PBKDF2 con más de 100 000 iteraciones por llamada
+ * ("iteration counts above 100000 are not supported"), así que el trabajo se
+ * reparte en tramos encadenados: cada tramo usa la salida anterior como sal y
+ * el total es la suma de los tramos. El cálculo es determinista, así que
+ * `verifyPassword` reproduce exactamente lo que guardó `hashPassword`.
+ * No subir este valor por encima del límite del runtime.
+ */
+const PBKDF2_CHUNK = 100_000;
+/** Tope al leer hashes guardados: un hash manipulado no debe costar minutos. */
+const MAX_STORED_ITERATIONS = 1_000_000;
 
 export type CodePurpose = "verify" | "reset";
 
@@ -77,9 +88,27 @@ async function deriveBits(
   return new Uint8Array(bits);
 }
 
+/** Deriva `iterations` en tramos encadenados de como mucho `PBKDF2_CHUNK`. */
+async function derivePasswordKey(
+  password: string,
+  salt: Uint8Array<ArrayBuffer>,
+  iterations: number,
+): Promise<Uint8Array<ArrayBuffer>> {
+  if (!(iterations > 0)) throw new Error("Iteraciones de hash no válidas");
+  let block = salt;
+  let remaining = iterations;
+  while (remaining > 0) {
+    const step = Math.min(PBKDF2_CHUNK, remaining);
+    block = await deriveBits(password, block, step);
+    remaining -= step;
+  }
+  return block;
+}
+
 export async function hashPassword(password: string): Promise<string> {
   const salt = crypto.getRandomValues(new Uint8Array(16)) as Uint8Array<ArrayBuffer>;
-  const derived = await deriveBits(password, salt, PASSWORD_ITERATIONS);
+  // Se guarda el total de iteraciones (suma de los tramos), no el tamaño del tramo.
+  const derived = await derivePasswordKey(password, salt, PASSWORD_ITERATIONS);
   return `pbkdf2$${PASSWORD_ITERATIONS}$${base64(salt)}$${base64(derived)}`;
 }
 
@@ -91,9 +120,11 @@ export async function verifyPassword(
   const parts = stored.split("$");
   if (parts.length !== 4 || parts[0] !== "pbkdf2") return false;
   const iterations = Number(parts[1]);
-  if (!Number.isInteger(iterations) || iterations < 1000) return false;
+  if (!Number.isInteger(iterations) || iterations < 1000 || iterations > MAX_STORED_ITERATIONS) {
+    return false;
+  }
   try {
-    const derived = await deriveBits(password, fromBase64(parts[2]), iterations);
+    const derived = await derivePasswordKey(password, fromBase64(parts[2]), iterations);
     const expected = fromBase64(parts[3]);
     if (derived.length !== expected.length) return false;
     let diff = 0;

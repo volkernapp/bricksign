@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { pbkdf2Sync } from "node:crypto";
 import test from "node:test";
 
 import {
@@ -19,6 +20,24 @@ test("la contraseña se guarda con sal y se verifica", async () => {
   assert.equal(await verifyPassword("una-contraseña-larga", hash), true);
   assert.equal(await verifyPassword("otra-contraseña-larga", hash), false);
   assert.equal(await verifyPassword("cualquiera", null), false);
+});
+
+test("verifyPassword reproduce el hash encadenado de 210 000 iteraciones", async () => {
+  // Cálculo independiente (node:crypto) del mismo esquema que guarda hashPassword:
+  // 100 000 + 100 000 + 10 000 iteraciones, cada tramo con la salida anterior como sal.
+  const salt = Buffer.from("0123456789abcdef");
+  let block: Buffer = salt;
+  for (const step of [100_000, 100_000, 10_000]) {
+    block = pbkdf2Sync("contraseña-larga", block, step, 32, "sha256");
+  }
+  const stored = `pbkdf2$210000$${salt.toString("base64")}$${block.toString("base64")}`;
+
+  assert.equal(await verifyPassword("contraseña-larga", stored), true);
+  assert.equal(await verifyPassword("otra-contraseña", stored), false);
+  // Un hash con otro total de iteraciones no valida: la cadena no es casual.
+  assert.equal(await verifyPassword("contraseña-larga", stored.replace("$210000$", "$100000$")), false);
+  // Tope defensivo al leer la base.
+  assert.equal(await verifyPassword("contraseña-larga", stored.replace("$210000$", "$2000000$")), false);
 });
 
 test("el alta normaliza el email, exige longitud y rechaza duplicados", async () => {
