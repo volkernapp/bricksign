@@ -108,10 +108,16 @@ test("la salud comprueba la clave de Stripe con una llamada de solo lectura", as
     assert.equal(calls[0].url, "https://api.stripe.com/v1/balance");
     assert.equal(calls[0].method, "GET");
     assert.equal(calls[0].body, "", "comprobar la clave no debe escribir en Stripe");
+
+    // Segunda visita dentro del minuto: responde el resultado guardado.
+    assert.equal(await stripeKeyStatus(), "ready");
+    assert.equal(calls.length, 1, "la caché evita otra petición a Stripe");
   } finally {
     restoreFetch();
   }
 
+  // Con otra clave la caché no se reutiliza: una rotación se ve al instante.
+  await saveIntegration("stripe", { secret_key: "sk_test_salud_rotada" }, "test", true);
   globalThis.fetch = (async () =>
     new Response(JSON.stringify({ error: { message: "Invalid API Key provided" } }), {
       status: 401,

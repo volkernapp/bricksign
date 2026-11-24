@@ -32,6 +32,14 @@ export async function stripeConfig(): Promise<StripeConfig> {
 }
 
 /**
+ * Una petición a Stripe por minuto y por instancia del Worker: un monitor puede
+ * visitar /api/health muy a menudo y no debe gastar una llamada en cada visita.
+ * Se guarda con la clave para que rotarla se refleje al instante.
+ */
+const STRIPE_PROBE_TTL_MS = 60_000;
+let stripeProbe: { key: string; status: "ready" | "invalid"; at: number } | null = null;
+
+/**
  * Valida la clave secreta con una llamada de solo lectura al saldo de la cuenta
  * (`GET /v1/balance`), para saber si sirve sin esperar a una compra.
  * "unset" = no hay clave; "invalid" = Stripe la rechaza o no se pudo comprobar
@@ -40,11 +48,17 @@ export async function stripeConfig(): Promise<StripeConfig> {
 export async function stripeKeyStatus(): Promise<"ready" | "invalid" | "unset"> {
   const { secretKey } = await stripeConfig();
   if (!secretKey) return "unset";
+  const now = Date.now();
+  if (stripeProbe && stripeProbe.key === secretKey && now - stripeProbe.at < STRIPE_PROBE_TTL_MS) {
+    return stripeProbe.status;
+  }
   try {
     const result = await stripeRequest(secretKey, "/balance", {}, "GET");
-    return result.ok ? "ready" : "invalid";
+    const status = result.ok ? "ready" : "invalid";
+    stripeProbe = { key: secretKey, status, at: now };
+    return status;
   } catch {
-    // Un fallo de red no debe tumbar /api/health: se informa como no válida.
+    // Un fallo de red no debe tumbar /api/health ni quedarse cacheado un minuto.
     return "invalid";
   }
 }
