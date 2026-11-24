@@ -40,6 +40,12 @@ export type AppEnv = {
   APP_ORIGIN?: string;
   /** Optional strong secret for integration credential encryption. */
   INTEGRATIONS_ENCRYPTION_KEY?: string;
+  /** Claves de Mailjet como secretos del Worker; mandan sobre las guardadas en la base de datos. */
+  MAILJET_API_KEY?: string;
+  MAILJET_SECRET_KEY?: string;
+  /** Remitente de los correos transaccionales (email y nombre visible). */
+  EMAIL_SENDER?: string;
+  EMAIL_SENDER_NAME?: string;
   /** Claves de Stripe como secretos del Worker; mandan sobre las guardadas en la base de datos. */
   STRIPE_SECRET_KEY?: string;
   STRIPE_PUBLISHABLE_KEY?: string;
@@ -66,6 +72,10 @@ const FALLBACK_KEYS = [
   "FREEBUFF_ISSUER",
   "APP_ORIGIN",
   "INTEGRATIONS_ENCRYPTION_KEY",
+  "MAILJET_API_KEY",
+  "MAILJET_SECRET_KEY",
+  "EMAIL_SENDER",
+  "EMAIL_SENDER_NAME",
   "STRIPE_SECRET_KEY",
   "STRIPE_PUBLISHABLE_KEY",
   "STRIPE_WEBHOOK_SECRET",

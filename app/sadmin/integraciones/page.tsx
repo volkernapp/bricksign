@@ -3,6 +3,7 @@ import { Badge, Card, Notice, PageHeader, formatDateTime } from "@/components/ui
 import { requireSuperadmin } from "@/lib/auth";
 import { getAppOrigin } from "@/lib/env";
 import { encryptionKeySource, listIntegrations } from "@/lib/integrations";
+import { mailjetConfig } from "@/lib/mailjet";
 
 import { saveIntegrationAction } from "../actions";
 
@@ -20,7 +21,7 @@ interface FieldDef {
 const SPECS: Record<string, { description: string; fields: FieldDef[]; webhook?: string }> = {
   mailjet: {
     description:
-      "Envío de contratos por email a las partes. Usa la API v3.1 con autenticación Basic (API key + secret key). El remitente debe estar validado en Mailjet.",
+      "Envío de contratos por email a las partes. Usa la API v3.1 con autenticación Basic (API key + secret key). El remitente debe estar validado en Mailjet. Los secretos del Worker (MAILJET_API_KEY, MAILJET_SECRET_KEY, EMAIL_SENDER, EMAIL_SENDER_NAME) mandan sobre lo que guardes aquí.",
     fields: [
       { name: "api_key", label: "API key", secret: true, placeholder: "Mailjet API Key" },
       { name: "secret_key", label: "Secret key", secret: true, placeholder: "Mailjet Secret Key" },
@@ -58,6 +59,7 @@ export default async function IntegracionesPage({
   await requireSuperadmin();
   const params = await searchParams;
   const integrations = await listIntegrations();
+  const mailjet = await mailjetConfig();
   const origin = await getAppOrigin();
   const keySource = await encryptionKeySource();
 
@@ -89,12 +91,13 @@ export default async function IntegracionesPage({
         {integrations.map((integration) => {
           const spec = SPECS[integration.id];
           if (!spec) return null;
+          const configured = integration.id === "mailjet" ? mailjet.configured : integration.configured;
           return (
             <Card
               key={integration.id}
               title={integration.label}
               description={spec.description}
-              action={<Badge tone={integration.configured ? "ok" : "warn"}>{integration.configured ? "Configurada" : "Pendiente"}</Badge>}
+              action={<Badge tone={configured ? "ok" : "warn"}>{configured ? "Configurada" : "Pendiente"}</Badge>}
             >
               <form action={saveIntegrationAction} className="stack-sm">
                 <input type="hidden" name="id" value={integration.id} />

@@ -1,5 +1,6 @@
 import { newId, nowIso, run } from "./db";
 import type { DocLang } from "./doc-lang";
+import { getAppEnv } from "./env";
 import { getIntegrationSecrets } from "./integrations";
 import { SIGN_COPY } from "./sign-ui";
 
@@ -23,13 +24,19 @@ export async function mailjetConfig(): Promise<{
   fromEmail: string;
   fromName: string;
 }> {
-  const secrets = await getIntegrationSecrets("mailjet");
+  const [secrets, env] = await Promise.all([getIntegrationSecrets("mailjet"), getAppEnv()]);
+  // Los secretos del Worker mandan sobre lo guardado en la base de datos: así la
+  // clave live no viaja por /sadmin y rotarla es cambiar un secreto y desplegar.
+  const apiKey = env.MAILJET_API_KEY || secrets.api_key || "";
+  const secretKey = env.MAILJET_SECRET_KEY || secrets.secret_key || "";
+  const fromEmail = env.EMAIL_SENDER || secrets.from_email || "";
   return {
-    configured: Boolean(secrets.api_key && secrets.secret_key && secrets.from_email),
-    apiKey: secrets.api_key ?? "",
-    secretKey: secrets.secret_key ?? "",
-    fromEmail: secrets.from_email ?? "no-reply@bricksign.es",
-    fromName: secrets.from_name ?? "BrickSign",
+    // El remitente es obligatorio: Mailjet rechaza un envío con un remitente no validado.
+    configured: Boolean(apiKey && secretKey && fromEmail),
+    apiKey,
+    secretKey,
+    fromEmail,
+    fromName: env.EMAIL_SENDER_NAME || secrets.from_name || "BrickSign",
   };
 }
 

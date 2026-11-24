@@ -87,7 +87,7 @@ export async function GET() {
       configured: false,
       ok: false,
       error:
-        "Faltan api_key, secret_key o from_email en Sites → admin → Integraciones → Mailjet.",
+        "Faltan MAILJET_API_KEY, MAILJET_SECRET_KEY o EMAIL_SENDER en Sites → Secrets (o en Integraciones → Mailjet).",
     };
   } else {
     const auth = btoa(`${config.apiKey}:${config.secretKey}`);
