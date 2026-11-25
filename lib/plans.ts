@@ -7,7 +7,6 @@ export interface Plan {
   tagline: string | null;
   price_cents: number;
   currency: string;
-  interval: string;
   max_contracts_month: number;
   max_users: number;
   qualified_signature: number;

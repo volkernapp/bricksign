@@ -16,7 +16,6 @@ function fallbackPlans(): Plan[] {
     tagline: String(seed.tagline ?? ""),
     price_cents: Number(seed.price_cents ?? 0),
     currency: "EUR",
-    interval: "month",
     max_contracts_month: Number(seed.max_contracts_month ?? 3),
     max_users: Number(seed.max_users ?? 1),
     qualified_signature: Number(seed.qualified_signature ?? 0),

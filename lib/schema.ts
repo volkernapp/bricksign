@@ -15,7 +15,8 @@ CREATE TABLE IF NOT EXISTS plans (
   tagline TEXT,
   price_cents INTEGER NOT NULL DEFAULT 0,
   currency TEXT NOT NULL DEFAULT 'EUR',
-  interval TEXT NOT NULL DEFAULT 'month',
+  /* El periodo (mensual o anual) lo elige quien contrata y vive en
+     tenants.billing_interval; aquí no hay un intervalo fijo por plan. */
   max_contracts_month INTEGER NOT NULL DEFAULT 3,
   max_users INTEGER NOT NULL DEFAULT 1,
   qualified_signature INTEGER NOT NULL DEFAULT 0,

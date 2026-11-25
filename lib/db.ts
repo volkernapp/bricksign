@@ -56,8 +56,11 @@ export async function ensureSchema(): Promise<void> {
       for (const plan of PLAN_SEEDS) {
         await db
           .prepare(
-            `INSERT INTO plans (id, name, tagline, price_cents, currency, interval, max_contracts_month, max_users, qualified_signature, branding, api_access, allowed_types, features, position, cost_note, active)
-             VALUES (?, ?, ?, ?, 'EUR', 'month', ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+            // Sin `interval`: el periodo se elige al contratar. Las bases
+            // antiguas conservan esa columna con su valor por defecto y no se
+            // toca: simplemente deja de leerse y escribirse.
+            `INSERT INTO plans (id, name, tagline, price_cents, currency, max_contracts_month, max_users, qualified_signature, branding, api_access, allowed_types, features, position, cost_note, active)
+             VALUES (?, ?, ?, ?, 'EUR', ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
              ON CONFLICT(id) DO NOTHING`,
           )
           .bind(
