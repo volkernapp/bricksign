@@ -539,7 +539,7 @@ Authorization: Bearer bs_live_…
             <p className="tiny muted" style={{ marginTop: 10 }}>© {year} BrickSign</p>
           </div>
         </div>
-        <div className="container" style={{ marginTop: 20 }}>
+        <div className="container footer-by">
           <a
             className="link tiny"
             href="https://volkern.app/soluciones/real-estate"
