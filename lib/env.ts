@@ -46,6 +46,8 @@ export type AppEnv = {
   /** Remitente de los correos transaccionales (email y nombre visible). */
   EMAIL_SENDER?: string;
   EMAIL_SENDER_NAME?: string;
+  /** Clave del CRM (Volkern) para los leads del formulario Business. */
+  VOLKERN_API_KEY?: string;
   /** Claves de Stripe en producción (modo Live) como secretos del Worker. */
   STRIPE_SECRET_KEY?: string;
   STRIPE_PUBLISHABLE_KEY?: string;
@@ -80,6 +82,7 @@ const FALLBACK_KEYS = [
   "MAILJET_SECRET_KEY",
   "EMAIL_SENDER",
   "EMAIL_SENDER_NAME",
+  "VOLKERN_API_KEY",
   "STRIPE_SECRET_KEY",
   "STRIPE_PUBLISHABLE_KEY",
   "STRIPE_WEBHOOK_SECRET",

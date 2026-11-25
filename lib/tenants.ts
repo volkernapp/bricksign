@@ -28,6 +28,8 @@ export interface TenantRow {
   stripe_test_subscription_id: string | null;
   subscription_status: string | null;
   current_period_end: string | null;
+  /** "month" o "year"; NULL en los espacios anteriores al pago anual. */
+  billing_interval: string | null;
   contracts_month: number;
   usage_period: string | null;
   created_at: string;
@@ -197,6 +199,7 @@ export type TenantBillingPatch = Partial<
     | "stripe_subscription_id"
     | "stripe_test_customer_id"
     | "stripe_test_subscription_id"
+    | "billing_interval"
   >
 >;
 
@@ -222,6 +225,7 @@ export async function updateTenant(
       | "stripe_test_customer_id"
       | "stripe_test_subscription_id"
       | "current_period_end"
+      | "billing_interval"
     >
   >,
 ): Promise<void> {

@@ -1,9 +1,10 @@
 import Link from "next/link";
 
+import { ContactBusinessButton } from "@/components/contact-modal";
 import { Logo } from "@/components/logo";
 import { CONTRACT_TYPES } from "@/lib/contracts";
 import { LEGAL_ENTITY } from "@/lib/legal-entity";
-import { formatPrice, getPlans, planFeatures, type Plan } from "@/lib/plans";
+import { formatPrice, getPlans, planAmountCents, planFeatures, type Plan } from "@/lib/plans";
 import { PLAN_SEEDS } from "@/lib/schema";
 
 export const dynamic = "force-dynamic";
@@ -25,6 +26,8 @@ function fallbackPlans(): Plan[] {
     features: String(seed.features ?? "[]"),
     stripe_price_id: null,
     stripe_test_price_id: null,
+    stripe_yearly_price_id: null,
+    stripe_test_yearly_price_id: null,
     active: 1,
     position: Number(seed.position ?? 0),
     cost_note: String(seed.cost_note ?? ""),
@@ -50,6 +53,11 @@ function PlanCard({ plan }: { plan: Plan }) {
           {plan.price_cents === 0 ? "0 €" : formatPrice(plan.price_cents)}
           <span> /mes{plan.price_cents === 0 ? " · para siempre" : " + IVA"}</span>
         </p>
+        {plan.price_cents > 0 ? (
+          <p className="tiny muted" style={{ marginTop: 4 }}>
+            o {formatPrice(planAmountCents(plan, "year"))}/año + IVA · 2 meses gratis
+          </p>
+        ) : null}
         <p className="small muted" style={{ marginTop: 6 }}>{plan.tagline}</p>
       </div>
       <ul className="price-list">
@@ -268,9 +276,26 @@ export default async function LandingPage() {
                 <PlanCard key={plan.id} plan={plan} />
               ))}
             </div>
+            <div className="price-card" style={{ marginTop: 16 }}>
+              <div className="row-between" style={{ flexWrap: "wrap", gap: 12 }}>
+                <div>
+                  <p className="eyebrow">Business / API</p>
+                  <p className="price" style={{ margin: "4px 0 0" }}>
+                    Desde {formatPrice(9900)}
+                    <span> /mes + IVA</span>
+                  </p>
+                  <p className="small muted" style={{ marginTop: 6 }}>
+                    Todo lo de Agencia, más API y servidor MCP, integraciones, volumen personalizado y
+                    condiciones específicas de almacenamiento y soporte.
+                  </p>
+                </div>
+                <ContactBusinessButton className="btn btn-accent" label="Contactar" />
+              </div>
+            </div>
             <p className="small muted" style={{ marginTop: 16 }}>
-              El plan Gratis se activa verificando un método de pago con un cargo de 0 € (no se cobra nada).
-              Precios sin IVA. Cancela cuando quieras: el contrato firmado siempre permanece disponible.
+              El plan Gratis no pide tarjeta. Todos los precios son sin IVA: el IVA se añade en el pago y en
+              la factura. Si eliges el pago anual, pagas diez meses y usas doce: dos meses gratis. Cancela
+              cuando quieras: el contrato firmado siempre permanece disponible.
             </p>
           </div>
         </section>

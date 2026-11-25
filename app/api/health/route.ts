@@ -6,6 +6,7 @@ import { maybeDailyRetention } from "@/lib/retention";
 import { signingKeyStatus } from "@/lib/signature-engine";
 import { stripeHealth } from "@/lib/stripe";
 import { timestampConfig } from "@/lib/tsa";
+import { volkernConfigured } from "@/lib/volkern";
 
 export const dynamic = "force-dynamic";
 
@@ -39,6 +40,8 @@ export async function GET() {
         tsa: (await timestampConfig()) ? "ready" : "unset",
         // Transactional email: only reports whether the Mailjet keys are stored.
         mailjet: (await mailjetConfig()).configured ? "ready" : "unset",
+        // CRM del formulario Business: solo dice si la clave está en este entorno.
+        volkern: (await volkernConfigured()) ? "ready" : "unset",
         // Clave secreta, modo y signing secret del webhook. `stripe` valida la
         // clave con una llamada de solo lectura; `stripe_mode` evita confundir
         // Live con Test y `stripe_webhook` avisa si los pagos no activarían el plan.

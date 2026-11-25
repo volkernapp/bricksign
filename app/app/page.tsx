@@ -7,7 +7,7 @@ import { CONTRACT_TYPES } from "@/lib/contracts";
 import { planAllowedTypes } from "@/lib/plans";
 import { CURATED_QUERIES } from "@/lib/boe";
 import { membershipsForTenant, tenantDb } from "@/lib/tenants";
-import { formatPrice } from "@/lib/plans";
+import { formatPrice, planAmountCents } from "@/lib/plans";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Panel" };
@@ -78,7 +78,11 @@ export default async function DashboardPage() {
           <div className="row-between" style={{ marginBottom: 6 }}>
             <span className="small strong">{plan.name}</span>
             <span className="small muted">
-              {plan.price_cents === 0 ? "0 €" : `${formatPrice(plan.price_cents)}/mes`}
+              {plan.price_cents === 0
+                ? "0 €"
+                : tenant.billing_interval === "year"
+                  ? `${formatPrice(planAmountCents(plan, "year"))}/año + IVA`
+                  : `${formatPrice(plan.price_cents)}/mes + IVA`}
             </span>
           </div>
           <div style={{ height: 8, borderRadius: 999, background: "#eee6d8", overflow: "hidden", marginBottom: 8 }}>

@@ -141,6 +141,38 @@ export async function ensureSchema(): Promise<void> {
           .run();
       }
 
+      // Nueva lista de precios y límites (19 € y 49 € + IVA, 20 y 100 contratos):
+      // una sola pasada sobre las bases que aún tienen los importes antiguos.
+      const pricingVersion = await db
+        .prepare(`SELECT value FROM meta WHERE key = 'plans_pricing_v5'`)
+        .first<{ value: string }>();
+      if (!pricingVersion) {
+        for (const plan of PLAN_SEEDS) {
+          await db
+            .prepare(
+              `UPDATE plans SET tagline = ?, price_cents = ?, max_contracts_month = ?, max_users = ?,
+                 qualified_signature = ?, branding = ?, api_access = ?, features = ?, cost_note = ?
+               WHERE id = ?`,
+            )
+            .bind(
+              plan.tagline,
+              plan.price_cents,
+              plan.max_contracts_month,
+              plan.max_users,
+              plan.qualified_signature,
+              plan.branding,
+              plan.api_access,
+              plan.features,
+              plan.cost_note ?? null,
+              plan.id,
+            )
+            .run();
+        }
+        await db
+          .prepare(`INSERT INTO meta (key, value) VALUES ('plans_pricing_v5', '1') ON CONFLICT(key) DO NOTHING`)
+          .run();
+      }
+
       // Offices and portfolio scope arrived after the first workspaces: add the
       // columns once, defaulting every member to the whole portfolio.
       const membershipColumns = await db
@@ -182,6 +214,14 @@ export async function ensureSchema(): Promise<void> {
       if (!planColumns.results.some((column) => column.name === "stripe_test_price_id")) {
         await addColumn("plans", "stripe_test_price_id", "TEXT");
       }
+      // Pago anual (doce meses al precio de diez): su Price va aparte para no
+      // pisar el mensual, igual que Test va aparte de Live.
+      if (!planColumns.results.some((column) => column.name === "stripe_yearly_price_id")) {
+        await addColumn("plans", "stripe_yearly_price_id", "TEXT");
+      }
+      if (!planColumns.results.some((column) => column.name === "stripe_test_yearly_price_id")) {
+        await addColumn("plans", "stripe_test_yearly_price_id", "TEXT");
+      }
       const tenantColumns = await db.prepare(`PRAGMA table_info(tenants)`).all<{ name: string }>();
       const hasTenantColumn = (name: string) =>
         tenantColumns.results.some((column) => column.name === name);
@@ -190,6 +230,11 @@ export async function ensureSchema(): Promise<void> {
       }
       if (!hasTenantColumn("stripe_test_subscription_id")) {
         await addColumn("tenants", "stripe_test_subscription_id", "TEXT");
+      }
+      // Periodo contratado ("month" o "year"); los espacios antiguos quedan a
+      // NULL y se leen como mensuales.
+      if (!hasTenantColumn("billing_interval")) {
+        await addColumn("tenants", "billing_interval", "TEXT");
       }
 
       // The contract signing key now comes exclusively from Sites → Secrets.
@@ -238,7 +283,7 @@ export async function ensureSchema(): Promise<void> {
 
 export const INTEGRATION_LABELS: Record<string, string> = {
   mailjet: "Mailjet · envío de contratos por email",
-  stripe: "Stripe · suscripciones y verificación a 0 €",
+  stripe: "Stripe · suscripciones y pagos",
   cloudflare: "Bases de datos independientes por cliente (avanzado)",
 };
 

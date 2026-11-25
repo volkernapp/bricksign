@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { ContactBusinessButton } from "@/components/contact-modal";
 import { SubmitButton } from "@/components/submit-button";
 import { Badge, Card, Notice, PageHeader, formatDateTime } from "@/components/ui";
 import { requireTenantContext } from "@/lib/auth";
@@ -38,7 +39,7 @@ export default async function DesarrolladoresPage({
         eyebrow="Integraciones"
         title="API y MCP"
         description="Conecta portales inmobiliarios, CRM o agentes de IA. Cada clave pertenece a este espacio de trabajo y sólo puede operar sobre sus datos."
-        action={<Badge tone={plan.api_access ? "ok" : "warn"}>{plan.api_access ? "Incluido en tu plan" : "Requiere Premium"}</Badge>}
+        action={<Badge tone={plan.api_access ? "ok" : "warn"}>{plan.api_access ? "Incluido en tu plan" : "Requiere Business"}</Badge>}
       />
 
       {params.created ? (
@@ -55,8 +56,11 @@ export default async function DesarrolladoresPage({
       {params.error === "plan" ? (
         <div style={{ marginBottom: 16 }}>
           <Notice tone="warn">
-            El acceso a la API y al servidor MCP está incluido en Premium y Agencia.{" "}
-            <Link href="/app/plan" className="link">Ver planes</Link>
+            El acceso a la API y al servidor MCP se incluye en el plan Business (desde 99 €/mes + IVA).{" "}
+            <Link href="/app/plan" className="link">Consulta los planes</Link> o cuéntanos qué necesitas.
+            <span className="row" style={{ marginTop: 8 }}>
+              <ContactBusinessButton className="btn btn-accent btn-sm" label="Contactar" />
+            </span>
           </Notice>
         </div>
       ) : null}

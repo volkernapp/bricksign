@@ -1,8 +1,16 @@
 import Link from "next/link";
 
+import { ContactBusinessButton } from "@/components/contact-modal";
 import { Card, Notice, PageHeader, PlanBadge, formatDate } from "@/components/ui";
 import { requireTenantContext } from "@/lib/auth";
-import { getPlans, formatPrice, planFeatures, planAllowedTypes } from "@/lib/plans";
+import {
+  getPlans,
+  formatPrice,
+  planAmountCents,
+  planFeatures,
+  planAllowedTypes,
+  type BillingInterval,
+} from "@/lib/plans";
 import { stripeConfig, tenantStripeIds } from "@/lib/stripe";
 import { CONTRACT_TYPES } from "@/lib/contracts";
 import { membershipsForTenant } from "@/lib/tenants";
@@ -17,10 +25,16 @@ export default async function PlanPage({
     checkout?: string;
     limit?: string;
     error?: string;
+    billing?: string;
   }>;
 }) {
   const params = await searchParams;
   const { tenant, plan } = await requireTenantContext();
+  // Periodo que se muestra y con el que se contrata: el elegido en la URL o,
+  // por defecto, el que ya tiene la suscripción.
+  const currentInterval: BillingInterval = tenant.billing_interval === "year" ? "year" : "month";
+  const billing: BillingInterval =
+    params.billing === "year" || params.billing === "month" ? params.billing : currentInterval;
   const plans = await getPlans();
   const stripe = await stripeConfig();
   // El portal solo tiene sentido con el cliente del modo activo.
@@ -103,7 +117,13 @@ export default async function PlanPage({
           <div className="row-between" style={{ marginBottom: 10 }}>
             <div>
               <p className="strong" style={{ fontSize: "1.1rem" }}>{plan.name}</p>
-              <p className="small muted">{plan.price_cents === 0 ? "0 € / mes" : `${formatPrice(plan.price_cents)} / mes + IVA`}</p>
+              <p className="small muted">
+                {plan.price_cents === 0
+                  ? "0 € / mes"
+                  : tenant.billing_interval === "year"
+                    ? `${formatPrice(planAmountCents(plan, "year"))} / año + IVA`
+                    : `${formatPrice(plan.price_cents)} / mes + IVA`}
+              </p>
             </div>
             <div className="center">
               <p className="kpi-value">{usage}</p>
@@ -125,6 +145,16 @@ export default async function PlanPage({
               <span className="small strong">{plan.qualified_signature ? "Incluida" : "No incluida"}</span>
             </div>
             <div className="row-between">
+              <span className="small muted">Facturación</span>
+              <span className="small strong">
+                {plan.price_cents === 0
+                  ? "—"
+                  : tenant.billing_interval === "year"
+                    ? "Anual · 2 meses gratis"
+                    : "Mensual"}
+              </span>
+            </div>
+            <div className="row-between">
               <span className="small muted">Renovación</span>
               <span className="small strong">{tenant.current_period_end ? formatDate(tenant.current_period_end) : "—"}</span>
             </div>
@@ -141,6 +171,22 @@ export default async function PlanPage({
         </Card>
 
         <Card title="Qué incluye cada plan">
+          <div className="row" style={{ gap: 8, marginBottom: 12 }} role="group" aria-label="Periodo de facturación">
+            <Link
+              href="/app/plan?billing=month"
+              className={`btn btn-sm ${billing === "month" ? "btn-teal" : "btn-ghost"}`}
+              aria-current={billing === "month" ? "true" : undefined}
+            >
+              Mensual
+            </Link>
+            <Link
+              href="/app/plan?billing=year"
+              className={`btn btn-sm ${billing === "year" ? "btn-teal" : "btn-ghost"}`}
+              aria-current={billing === "year" ? "true" : undefined}
+            >
+              Anual · 2 meses gratis
+            </Link>
+          </div>
           <div className="stack-sm">
             {plans.map((option) => (
               <div
@@ -154,7 +200,11 @@ export default async function PlanPage({
                 <div className="row-between">
                   <strong>{option.name}</strong>
                   <span className="small muted">
-                    {option.price_cents === 0 ? "0 €" : `${formatPrice(option.price_cents)}/mes`}
+                    {option.price_cents === 0
+                      ? "0 €"
+                      : billing === "year"
+                        ? `${formatPrice(planAmountCents(option, "year"))}/año + IVA`
+                        : `${formatPrice(option.price_cents)}/mes + IVA`}
                   </span>
                 </div>
                 <ul className="price-list" style={{ marginTop: 8 }}>
@@ -165,15 +215,38 @@ export default async function PlanPage({
                 {option.id !== plan.id ? (
                   <form action="/api/stripe/checkout" method="post" style={{ marginTop: 10 }}>
                     <input type="hidden" name="plan" value={option.id} />
+                    <input type="hidden" name="interval" value={billing} />
                     <button type="submit" className={`btn btn-sm ${option.id === "premium" ? "btn-accent" : "btn-ghost"}`} disabled={!stripe.configured}>
                       {plan.price_cents === 0 && option.price_cents > 0 ? "Activar" : "Cambiar"} a {option.name}
+                      {billing === "year" ? " (anual)" : ""}
                     </button>
                   </form>
                 ) : (
-                  <p className="tiny muted" style={{ marginTop: 10 }}>Plan activo</p>
+                  <div style={{ marginTop: 10 }}>
+                    <p className="tiny muted">Plan activo</p>
+                    {stripeIds.subscriptionId && option.price_cents > 0 && billing !== currentInterval ? (
+                      <form action="/api/stripe/checkout" method="post" style={{ marginTop: 8 }}>
+                        <input type="hidden" name="plan" value={option.id} />
+                        <input type="hidden" name="interval" value={billing} />
+                        <button type="submit" className="btn btn-ghost btn-sm" disabled={!stripe.configured}>
+                          Pasar a {billing === "year" ? "facturación anual (2 meses gratis)" : "facturación mensual"}
+                        </button>
+                      </form>
+                    ) : null}
+                  </div>
                 )}
               </div>
             ))}
+          </div>
+          <p className="tiny muted" style={{ marginTop: 12 }}>
+            El pago anual cobra doce meses al precio de diez: dos meses gratis. El IVA se añade en la factura.
+          </p>
+          <div className="row-between" style={{ marginTop: 10, gap: 10 }}>
+            <p className="tiny muted" style={{ margin: 0, maxWidth: 360 }}>
+              ¿Más volumen, API o MCP? El plan Business arranca en {formatPrice(9900)}/mes + IVA, con volumen y
+              condiciones a medida.
+            </p>
+            <ContactBusinessButton className="btn btn-ghost btn-sm" label="Contactar" />
           </div>
         </Card>
       </div>
@@ -191,7 +264,7 @@ export default async function PlanPage({
         </div>
         <p className="tiny muted" style={{ marginTop: 12 }}>
           Los contratos ya creados siguen accesibles aunque cambies a un plan inferior. La firma electrónica se
-          incluye en Premium y Agencia. <Link href="/legal/terminos" target="_blank" rel="noopener noreferrer" className="link">Condiciones</Link>
+          incluye en Premium, Agencia y Business. <Link href="/legal/terminos" target="_blank" rel="noopener noreferrer" className="link">Condiciones</Link>
         </p>
       </Card>
     </>

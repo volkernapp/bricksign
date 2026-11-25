@@ -16,7 +16,12 @@ export interface StripeEventObject {
   status?: string;
   payment_status?: string;
   current_period_end?: number;
-  items?: { data?: Array<{ current_period_end?: number }> };
+  items?: {
+    data?: Array<{
+      current_period_end?: number;
+      price?: { recurring?: { interval?: string } };
+    }>;
+  };
   parent?: {
     subscription_details?: {
       subscription?: string;
@@ -44,6 +49,18 @@ function subscriptionIdOf(object: StripeEventObject): string | undefined {
     object.subscription_details?.subscription ??
     (object.object === "subscription" ? object.id : undefined)
   );
+}
+
+/**
+ * Periodo realmente contratado. Manda el precio de la suscripción, que es lo
+ * que se cobra; los metadatos del checkout son el respaldo para los eventos que
+ * no traen líneas (checkout.session.completed).
+ */
+function billingIntervalOf(object: StripeEventObject): "month" | "year" | undefined {
+  const fromPrice = object.items?.data?.[0]?.price?.recurring?.interval;
+  if (fromPrice === "month" || fromPrice === "year") return fromPrice;
+  const fromMetadata = object.metadata?.billing_interval;
+  return fromMetadata === "month" || fromMetadata === "year" ? fromMetadata : undefined;
 }
 
 function periodEndOf(object: StripeEventObject): string | null {
@@ -135,12 +152,14 @@ export async function processStripeEvent(
       }
       const planId = object.metadata?.plan_id;
       const plan = planId ? await getPlan(planId) : null;
+      const interval = billingIntervalOf(object);
       if (plan) {
         await updateTenant(tenant.id, {
           plan_id: plan.id,
           subscription_status: "active",
           ...stripeIdPatch(mode, { customer: object.customer, subscription: object.subscription }),
           ...(periodEndOf(object) ? { current_period_end: periodEndOf(object)! } : {}),
+          ...(interval ? { billing_interval: interval } : {}),
         });
         await audit({
           tenantId: tenant.id,
@@ -159,11 +178,13 @@ export async function processStripeEvent(
       const revoked = ["canceled", "unpaid", "incomplete_expired"].includes(status);
       const planId = object.metadata?.plan_id;
       const plan = !revoked && planId ? await getPlan(planId) : null;
+      const interval = billingIntervalOf(object);
       await updateTenant(tenant.id, {
         subscription_status: status,
         ...(revoked ? { plan_id: "free" } : plan ? { plan_id: plan.id } : {}),
         ...stripeIdPatch(mode, { customer: object.customer, subscription: object.id }),
         ...(periodEndOf(object) ? { current_period_end: periodEndOf(object)! } : {}),
+        ...(interval && !revoked ? { billing_interval: interval } : {}),
       });
       if (revoked) {
         await audit({
@@ -181,6 +202,7 @@ export async function processStripeEvent(
       await updateTenant(tenant.id, {
         plan_id: "free",
         subscription_status: "canceled",
+        billing_interval: null,
         ...stripeIdPatch(mode, { customer: object.customer, subscription: null }),
       });
       await audit({

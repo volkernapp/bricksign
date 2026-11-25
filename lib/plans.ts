@@ -18,6 +18,9 @@ export interface Plan {
   stripe_price_id: string | null;
   /** Price de Stripe del modo de prueba, para no pisar el de Live. */
   stripe_test_price_id: string | null;
+  /** Price anual: doce meses al precio de diez (dos meses gratis). */
+  stripe_yearly_price_id: string | null;
+  stripe_test_yearly_price_id: string | null;
   active: number;
   position: number;
   cost_note: string | null;
@@ -39,6 +42,22 @@ export function planAllowedTypes(plan: Plan): ContractTypeId[] {
   } catch {
     return [];
   }
+}
+
+export type BillingInterval = "month" | "year";
+
+/** Meses que se regalan al pagar el año completo. */
+export const ANNUAL_FREE_MONTHS = 2;
+
+/**
+ * Importe que se cobra según el periodo: el mes suelto o doce meses al precio
+ * de diez (los dos meses de gracia del plan anual). Siempre sin IVA.
+ */
+export function planAmountCents(
+  plan: Pick<Plan, "price_cents">,
+  interval: BillingInterval = "month",
+): number {
+  return interval === "year" ? plan.price_cents * (12 - ANNUAL_FREE_MONTHS) : plan.price_cents;
 }
 
 export function formatPrice(cents: number, currency = "EUR"): string {

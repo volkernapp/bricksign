@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { one } from "../lib/db";
 import { saveIntegration } from "../lib/integrations";
-import { getPlan } from "../lib/plans";
+import { getPlan, planAmountCents } from "../lib/plans";
 import {
   cancelSubscriptionAtPeriodEnd,
   changeSubscriptionPlan,
@@ -170,7 +170,34 @@ test("el checkout de un plan de pago aplica Stripe Tax con precios netos", async
     assert.equal(form.get("automatic_tax[enabled]"), "true");
     assert.equal(form.get("billing_address_collection"), "required");
     assert.equal(form.get("line_items[0][price_data][tax_behavior]"), "exclusive");
-    assert.equal(form.get("line_items[0][price_data][unit_amount]"), "1500");
+    assert.equal(form.get("line_items[0][price_data][unit_amount]"), "1900");
+  } finally {
+    restoreFetch();
+  }
+});
+
+test("el pago anual cobra diez meses y regala dos", async () => {
+  stubStripe(() => ({ id: "cs_test_year", url: "https://checkout.stripe.com/cs_test_year" }));
+  try {
+    const tenant = await createTenant({ name: "Anual", ownerSub: "user_anual" });
+    const plan = (await getPlan("premium"))!;
+    assert.equal(planAmountCents(plan, "year"), 19_000, "19 € × 10 meses");
+
+    const result = await createSubscriptionCheckout({
+      tenant,
+      plan,
+      origin: "https://www.bricksign.es",
+      interval: "year",
+    });
+    assert.equal(result.ok, true);
+
+    const session = calls.find((call) => call.url.endsWith("/checkout/sessions"));
+    const form = formOf(session!);
+    assert.equal(form.get("line_items[0][price_data][unit_amount]"), "19000");
+    assert.equal(form.get("line_items[0][price_data][recurring][interval]"), "year");
+    assert.equal(form.get("line_items[0][price_data][tax_behavior]"), "exclusive");
+    assert.equal(form.get("metadata[billing_interval]"), "year");
+    assert.equal(form.get("subscription_data[metadata][billing_interval]"), "year");
   } finally {
     restoreFetch();
   }
@@ -222,7 +249,7 @@ test("cambiar de plan actualiza la suscripción con prorrateo, sin abrir otra", 
 
     const price = calls.find((call) => call.url.endsWith("/prices"));
     assert.equal(formOf(price!).get("tax_behavior"), "exclusive");
-    assert.equal(formOf(price!).get("unit_amount"), "3900");
+    assert.equal(formOf(price!).get("unit_amount"), "4900");
 
     const update = calls.find(
       (call) => call.url.endsWith("/subscriptions/sub_cambio") && call.method === "POST",
@@ -240,6 +267,47 @@ test("cambiar de plan actualiza la suscripción con prorrateo, sin abrir otra", 
       ["agencia"],
     );
     assert.equal(cached?.stripe_price_id, "price_agencia");
+  } finally {
+    restoreFetch();
+  }
+});
+
+test("cambiar solo el periodo pasa la misma suscripción a anual", async () => {
+  const tenant = await paidTenant("periodo");
+  const plan = (await getPlan("premium"))!;
+
+  stubStripe((call) => {
+    if (call.url.endsWith("/subscriptions/sub_periodo") && call.method === "GET") {
+      return {
+        id: "sub_periodo",
+        items: { data: [{ id: "si_periodo", price: { recurring: { interval: "month" } } }] },
+      };
+    }
+    if (call.url.endsWith("/prices")) return { id: "price_premium_anual" };
+    if (call.url.endsWith("/subscriptions/sub_periodo") && call.method === "POST") {
+      return { id: "sub_periodo", status: "active" };
+    }
+    throw new Error(`Llamada inesperada a Stripe: ${call.method} ${call.url}`);
+  });
+
+  try {
+    const result = await changeSubscriptionPlan({ tenant, plan, interval: "year" });
+    assert.equal(result.ok, true);
+
+    const price = calls.find((call) => call.url.endsWith("/prices"));
+    assert.equal(formOf(price!).get("unit_amount"), "19000");
+    assert.equal(formOf(price!).get("recurring[interval]"), "year");
+
+    const update = calls.find(
+      (call) => call.url.endsWith("/subscriptions/sub_periodo") && call.method === "POST",
+    );
+    assert.equal(formOf(update!).get("metadata[billing_interval]"), "year");
+
+    const cached = await one<{ stripe_yearly_price_id: string | null }>(
+      `SELECT stripe_yearly_price_id FROM plans WHERE id = ?`,
+      ["premium"],
+    );
+    assert.equal(cached?.stripe_yearly_price_id, "price_premium_anual");
   } finally {
     restoreFetch();
   }

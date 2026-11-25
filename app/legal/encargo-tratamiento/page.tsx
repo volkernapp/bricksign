@@ -243,10 +243,13 @@ export default function EncargoTratamientoPage() {
           <li><strong>Freebuff</strong>: proveedor de identidad para el inicio de sesión (OpenID Connect). Ubicación: Unión Europea / Estados Unidos, con cláusulas contractuales tipo.</li>
           <li><strong>Mailjet (Sinch)</strong>: envío de correos transaccionales y códigos de firma. Ubicación: Unión Europea / Estados Unidos, con cláusulas contractuales tipo.</li>
           <li><strong>Stripe</strong>: gestión de pagos y suscripciones. Para la facturación actúa como responsable independiente conforme a su propia política de privacidad; el Encargado no le comunica los datos de los contratos.</li>
+          <li><strong>Volkern</strong>: CRM del Encargado para las solicitudes comerciales recibidas por la web. Solo trata los datos de la persona que rellena el formulario del plan Business (nombre, empresa, email, WhatsApp y contexto) y no recibe datos del Responsable, de los contratos ni de los firmantes. Ubicación: fuera del Espacio Económico Europeo, con cláusulas contractuales tipo.</li>
         </ul>
         <p className="small muted">
-          El Encargado mantendrá actualizada esta lista y comunicará cualquier cambio conforme a la cláusula
-          7. Los proveedores pueden variar sin que cambie la finalidad del tratamiento.
+          Volkern no interviene en el tratamiento de los datos de los contratos: su único encargo es la
+          gestión de contactos comerciales, que el Encargado realiza como responsable. El Encargado
+          mantendrá actualizada esta lista y comunicará cualquier cambio conforme a la cláusula 7. Los
+          proveedores pueden variar sin que cambie la finalidad del tratamiento.
         </p>
 
         <h2>Firma</h2>

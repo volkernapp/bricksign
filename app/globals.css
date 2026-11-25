@@ -527,6 +527,30 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monosp
 .approval-grid { display: grid; gap: 10px; }
 .signature-status { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 10px; background: #f4f8f4; border: 1px solid #cfe6d8; font-size: 0.86rem; }
 
+/* Modal de contacto del plan Business. */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(10, 32, 40, 0.55);
+  overflow-y: auto;
+}
+.modal {
+  width: 100%;
+  max-width: 620px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 24px;
+  box-shadow: 0 30px 60px -30px rgba(10, 32, 40, 0.5);
+  max-height: calc(100vh - 36px);
+  overflow-y: auto;
+}
+
 /* Widget embebible: la página de firma dentro del iframe de un portal. */
 .embed-shell {
   max-width: 640px;

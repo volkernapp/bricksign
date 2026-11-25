@@ -20,7 +20,7 @@ export default function PrivacidadPage() {
       <main className="container-narrow section legal-body">
         <p className="eyebrow">Legal</p>
         <h1 style={{ fontSize: "clamp(1.9rem, 4vw, 2.6rem)", margin: "8px 0 6px" }}>Política de privacidad</h1>
-        <p className="small muted">Última actualización: 20 de noviembre de 2026</p>
+        <p className="small muted">Última actualización: 25 de noviembre de 2026</p>
 
         <h2>1. Responsable del tratamiento</h2>
         <p>
@@ -49,6 +49,7 @@ export default function PrivacidadPage() {
           <li><strong>Datos de firma electrónica:</strong> nombre, correo, documento identificativo, sello de tiempo, hash del documento y evidencias de firma.</li>
           <li><strong>Datos técnicos:</strong> dirección IP, registros de acceso, identificadores de sesión y registros de auditoría de acciones en la plataforma.</li>
           <li><strong>Datos de pago:</strong> gestionados por un proveedor de pagos especializado. BrickSign no almacena números de tarjeta.</li>
+          <li><strong>Datos de contacto comercial:</strong> nombre, empresa, correo electrónico, número de WhatsApp y el contexto que nos cuentas cuando pides información sobre un plan (por ejemplo, el plan Business) mediante el formulario de la web.</li>
         </ul>
 
         <h2>3. Finalidades y bases jurídicas</h2>
@@ -57,6 +58,7 @@ export default function PrivacidadPage() {
           <li><strong>Facturación y obligaciones fiscales</strong>: cumplimiento de obligaciones legales, art. 6.1.c RGPD.</li>
           <li><strong>Seguridad, prevención del fraude y auditoría</strong>: interés legítimo en proteger la plataforma y las evidencias de firma, art. 6.1.f RGPD.</li>
           <li><strong>Comunicaciones comerciales</strong>: consentimiento del interesado, art. 6.1.a RGPD, revocable en cualquier momento.</li>
+          <li><strong>Atender solicitudes de información y presupuestos</strong>: medidas precontractuales adoptadas a petición del interesado, art. 6.1.b RGPD, e interés legítimo en responder a quien contacta con nosotros, art. 6.1.f RGPD. Los datos del formulario no se usan para enviar publicidad sin consentimiento.</li>
           <li><strong>Firma electrónica</strong>: ejecución del contrato y cumplimiento de la normativa de servicios de confianza (Reglamento eIDAS, Reglamento UE 910/2014).</li>
         </ul>
 
@@ -79,6 +81,7 @@ export default function PrivacidadPage() {
           <li>Proveedor de identidad para el inicio de sesión (OpenID Connect).</li>
           <li>Envío de correo transaccional.</li>
           <li>Pagos y suscripciones.</li>
+          <li><strong>Volkern</strong>, CRM con el que gestionamos las solicitudes comerciales recibidas por la web. Solo trata los datos que envías en el formulario de contacto del plan Business (nombre, empresa, email, WhatsApp y contexto); no tiene acceso a los contratos, a los expedientes ni a los datos de los firmantes.</li>
         </ul>
         <p>
           Cuando alguno de estos proveedores implique transferencias fuera del Espacio Económico Europeo, se

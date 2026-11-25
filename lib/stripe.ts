@@ -2,7 +2,7 @@ import { getAppEnv } from "./env";
 import { getIntegrationSecrets } from "./integrations";
 import { hmacSha256Hex, timingSafeEqual } from "./hash";
 import { metaGet, metaSet, newId, nowIso, run, runResult } from "./db";
-import type { Plan } from "./plans";
+import { planAmountCents, type BillingInterval, type Plan } from "./plans";
 import type { TenantRow } from "./tenants";
 
 export type StripeMode = "test" | "live";
@@ -223,6 +223,8 @@ export async function createSubscriptionCheckout(input: {
   plan: Plan;
   origin: string;
   customerEmail?: string | null;
+  /** Mensual por defecto; `year` cobra diez meses y regala dos. */
+  interval?: BillingInterval;
 }): Promise<CheckoutResult> {
   // El plan Gratis no pide tarjeta ni verificación: no se abre ningún checkout.
   if (input.plan.price_cents === 0) {
@@ -233,6 +235,8 @@ export async function createSubscriptionCheckout(input: {
   const blocked = stripeBlockReason(config);
   if (blocked) return { ok: false, error: blocked };
 
+  const interval: BillingInterval = input.interval === "year" ? "year" : "month";
+  const amount = planAmountCents(input.plan, interval);
   const ids = tenantStripeIds(input.tenant, config.mode);
   const successUrl = `${input.origin}/app/plan?checkout=ok&plan=${input.plan.id}`;
   const cancelUrl = `${input.origin}/app/plan?checkout=cancel`;
@@ -261,14 +265,16 @@ export async function createSubscriptionCheckout(input: {
 
   base["line_items[0][quantity]"] = 1;
   base["line_items[0][price_data][currency]"] = input.plan.currency.toLowerCase();
-  base["line_items[0][price_data][unit_amount]"] = input.plan.price_cents;
-  base["line_items[0][price_data][recurring][interval]"] = input.plan.interval;
+  base["line_items[0][price_data][unit_amount]"] = amount;
+  base["line_items[0][price_data][recurring][interval]"] = interval;
   base["line_items[0][price_data][product_data][name]"] = `BrickSign ${input.plan.name}`;
   base["line_items[0][price_data][product_data][description]"] = input.plan.tagline ?? "";
   // Prices are net: Stripe Tax adds the VAT of the customer's country.
   base["line_items[0][price_data][tax_behavior]"] = "exclusive";
+  base["metadata[billing_interval]"] = interval;
   base["subscription_data[metadata][tenant_id]"] = input.tenant.id;
   base["subscription_data[metadata][plan_id]"] = input.plan.id;
+  base["subscription_data[metadata][billing_interval]"] = interval;
   base["payment_method_collection"] = "always";
   base["automatic_tax[enabled]"] = true;
   base["billing_address_collection"] = "required";
@@ -315,23 +321,44 @@ async function ensureStripePrice(
   secretKey: string,
   plan: Plan,
   mode: StripeMode,
+  interval: BillingInterval,
 ): Promise<{ ok: boolean; priceId?: string; error?: string }> {
-  const priceColumn = mode === "test" ? "stripe_test_price_id" : "stripe_price_id";
-  const cachedPriceId = mode === "test" ? plan.stripe_test_price_id : plan.stripe_price_id;
+  // Cada modo y cada periodo tienen su columna: una prueba anual no pisa el
+  // Price mensual real, y el mensual no pisa el anual.
+  const priceColumn =
+    mode === "test"
+      ? interval === "year"
+        ? "stripe_test_yearly_price_id"
+        : "stripe_test_price_id"
+      : interval === "year"
+        ? "stripe_yearly_price_id"
+        : "stripe_price_id";
+  const cachedPriceId =
+    mode === "test"
+      ? interval === "year"
+        ? plan.stripe_test_yearly_price_id
+        : plan.stripe_test_price_id
+      : interval === "year"
+        ? plan.stripe_yearly_price_id
+        : plan.stripe_price_id;
+  const amount = planAmountCents(plan, interval);
   if (cachedPriceId) {
     const current = await stripeRequest<{
       id?: string;
       unit_amount?: number | null;
       currency?: string;
       active?: boolean;
+      tax_behavior?: string;
       recurring?: { interval?: string };
     }>(secretKey, `/prices/${cachedPriceId}`, {}, "GET");
     if (
       current.ok &&
       current.data?.id &&
-      current.data.unit_amount === plan.price_cents &&
+      current.data.unit_amount === amount &&
       current.data.currency?.toLowerCase() === plan.currency.toLowerCase() &&
-      current.data.recurring?.interval === plan.interval &&
+      current.data.recurring?.interval === interval &&
+      // Un Price sin IVA exclusivo cobraría sin IVA: se recrea en vez de reusarlo.
+      current.data.tax_behavior === "exclusive" &&
       current.data.active !== false
     ) {
       return { ok: true, priceId: current.data.id };
@@ -340,8 +367,8 @@ async function ensureStripePrice(
 
   const created = await stripeRequest<{ id?: string }>(secretKey, "/prices", {
     currency: plan.currency.toLowerCase(),
-    unit_amount: plan.price_cents,
-    "recurring[interval]": plan.interval,
+    unit_amount: amount,
+    "recurring[interval]": interval,
     "product_data[name]": `BrickSign ${plan.name}`,
     // Net price: Stripe Tax adds VAT on the invoice.
     tax_behavior: "exclusive",
@@ -367,6 +394,8 @@ export interface PlanChangeResult {
 export async function changeSubscriptionPlan(input: {
   tenant: TenantRow;
   plan: Plan;
+  /** Sin valor se conserva el periodo que ya tiene la suscripción. */
+  interval?: BillingInterval;
 }): Promise<PlanChangeResult> {
   const config = await stripeConfig();
   const blocked = stripeBlockReason(config);
@@ -380,18 +409,26 @@ export async function changeSubscriptionPlan(input: {
     return cancelSubscriptionAtPeriodEnd(input.tenant);
   }
 
-  const price = await ensureStripePrice(config.secretKey, input.plan, config.mode);
-  if (!price.ok || !price.priceId) {
-    return { ok: false, error: price.error ?? "No se pudo preparar el precio del plan." };
-  }
-
   const current = await stripeRequest<{
     id?: string;
-    items?: { data?: Array<{ id?: string }> };
+    items?: {
+      data?: Array<{ id?: string; price?: { recurring?: { interval?: string } } }>;
+    };
   }>(config.secretKey, `/subscriptions/${ids.subscriptionId}`, {}, "GET");
-  const itemId = current.data?.items?.data?.[0]?.id;
+  const item = current.data?.items?.data?.[0];
+  const itemId = item?.id;
   if (!current.ok || !itemId) {
     return { ok: false, error: current.error ?? "No se pudo leer la suscripción actual." };
+  }
+
+  // Sin periodo explícito se mantiene el de la suscripción: cambiar de plan no
+  // debe pasar a anual (ni al revés) sin que el cliente lo pida.
+  const interval: BillingInterval =
+    input.interval ?? (item?.price?.recurring?.interval === "year" ? "year" : "month");
+
+  const price = await ensureStripePrice(config.secretKey, input.plan, config.mode, interval);
+  if (!price.ok || !price.priceId) {
+    return { ok: false, error: price.error ?? "No se pudo preparar el precio del plan." };
   }
 
   const updated = await stripeRequest<{ id?: string }>(
@@ -404,6 +441,7 @@ export async function changeSubscriptionPlan(input: {
       payment_behavior: "error_if_incomplete",
       "automatic_tax[enabled]": true,
       "metadata[plan_id]": input.plan.id,
+      "metadata[billing_interval]": interval,
       cancel_at_period_end: false,
     },
   );

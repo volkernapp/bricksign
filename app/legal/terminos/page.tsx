@@ -80,13 +80,16 @@ export default function TerminosPage() {
 
         <h2>5. Planes, precios y facturación</h2>
         <ul>
-          <li><strong>Gratis (0 €):</strong> hasta 3 contratos de arrendamiento al mes, 1 usuario, sin firma electrónica. No requiere tarjeta ni método de pago para activarse.</li>
-          <li><strong>Premium (15 €/mes + IVA):</strong> contratos ilimitados, hasta 3 usuarios, contratos con la marca del cliente y firma electrónica incluida.</li>
-          <li><strong>Agencia:</strong> todo lo de Premium, usuarios ilimitados, API y MCP para portales, auditoría exportable y soporte prioritario.</li>
+          <li><strong>Gratis (0 €):</strong> hasta 3 contratos de arrendamiento al mes, 1 usuario, dos modelos básicos y sin firma electrónica ni personalización de marca. No requiere tarjeta ni método de pago para activarse.</li>
+          <li><strong>Premium (19 €/mes + IVA):</strong> 1 usuario, hasta 20 contratos al mes, todos los modelos, firma electrónica, historial documental y actualizaciones legislativas, con la marca BrickSign.</li>
+          <li><strong>Agencia (49 €/mes + IVA):</strong> hasta 5 usuarios, hasta 100 contratos al mes, todos los modelos, firma electrónica, gestión centralizada, historial y trazabilidad, soporte prioritario y logo y colores corporativos en documentos y emails.</li>
+          <li><strong>Business / API (desde 99 €/mes + IVA):</strong> todo lo de Agencia, API y servidor MCP, integraciones, volumen personalizado y condiciones específicas de almacenamiento y soporte acordadas por escrito.</li>
         </ul>
         <p>
-          Los precios se muestran sin IVA salvo indicación contraria. Las suscripciones se renuevan
-          automáticamente por periodos mensuales y pueden cancelarse en cualquier momento desde el panel; la
+          Todos los precios se indican sin IVA: el IVA se añade en el pago y en la factura. La suscripción puede
+          contratarse por meses o por años: con el pago anual se cobran doce meses al precio de diez, de modo que
+          los dos últimos meses de cada año no se abonan (dos meses gratis). Las suscripciones se renuevan
+          automáticamente por el periodo contratado y pueden cancelarse en cualquier momento desde el panel; la
           cancelación surte efecto al final del periodo ya abonado. Los cambios de plan se prorratean según lo
           que indique la pasarela de pago en el momento del cambio. El impago reiterado puede suponer la suspensión del
           servicio, sin perjuicio de la conservación de los contratos ya firmados.

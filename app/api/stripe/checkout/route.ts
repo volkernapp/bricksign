@@ -29,6 +29,10 @@ export async function POST(request: Request) {
   const plan = await getPlan(planId);
   if (!plan) redirect("/app/plan?error=plan");
 
+  // Periodo elegido en /app/plan: mensual por defecto; anual cobra diez meses
+  // y regala dos.
+  const interval = String(form.get("interval") ?? "") === "year" ? "year" : "month";
+
   const fail = (message: string) =>
     redirect(`/app/plan?error=${encodeURIComponent(message.slice(0, 160))}`);
 
@@ -52,7 +56,7 @@ export async function POST(request: Request) {
   // Paid plan on an existing subscription: update it with proration instead of
   // opening a second subscription.
   if (ids.subscriptionId) {
-    const change = await changeSubscriptionPlan({ tenant: context.tenant, plan });
+    const change = await changeSubscriptionPlan({ tenant: context.tenant, plan, interval });
     if (!change.ok) fail(change.error ?? "No se pudo cambiar el plan");
     await updateTenant(context.tenant.id, {
       plan_id: plan.id,
@@ -65,6 +69,7 @@ export async function POST(request: Request) {
     tenant: context.tenant,
     plan,
     origin,
+    interval,
     customerEmail: user.email ?? null,
   });
   if (!result.ok || !result.url) fail(result.error ?? "No se pudo iniciar el pago");
