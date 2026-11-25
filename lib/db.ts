@@ -176,6 +176,24 @@ export async function ensureSchema(): Promise<void> {
           .run();
       }
 
+      // El plan Gratis baja de 3 a 2 contratos al mes: una pasada sobre las
+      // bases que todavía arrastran el límite antiguo.
+      const freeLimitVersion = await db
+        .prepare(`SELECT value FROM meta WHERE key = 'plans_free_two_v6'`)
+        .first<{ value: string }>();
+      if (!freeLimitVersion) {
+        const freePlan = PLAN_SEEDS.find((plan) => plan.id === "free");
+        if (freePlan) {
+          await db
+            .prepare(`UPDATE plans SET max_contracts_month = ?, features = ? WHERE id = 'free'`)
+            .bind(freePlan.max_contracts_month, freePlan.features)
+            .run();
+        }
+        await db
+          .prepare(`INSERT INTO meta (key, value) VALUES ('plans_free_two_v6', '1') ON CONFLICT(key) DO NOTHING`)
+          .run();
+      }
+
       // Offices and portfolio scope arrived after the first workspaces: add the
       // columns once, defaulting every member to the whole portfolio.
       const membershipColumns = await db

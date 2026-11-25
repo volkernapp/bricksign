@@ -350,7 +350,7 @@ export const PLAN_SEEDS: Array<Record<string, unknown>> = [
     name: "Gratis",
     tagline: "Para probar BrickSign y empezar a trabajar con contratos.",
     price_cents: 0,
-    max_contracts_month: 3,
+    max_contracts_month: 2,
     max_users: 1,
     qualified_signature: 0,
     branding: 0,
@@ -358,7 +358,7 @@ export const PLAN_SEEDS: Array<Record<string, unknown>> = [
     allowed_types: JSON.stringify(["arrendamiento_vivienda", "arrendamiento_temporal"]),
     features: JSON.stringify([
       "1 usuario",
-      "3 contratos al mes",
+      "2 contratos al mes",
       "2 modelos básicos: vivienda y uso temporal",
       "Generación del contrato en PDF",
       "Marca BrickSign",

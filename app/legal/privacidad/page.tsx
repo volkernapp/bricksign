@@ -64,11 +64,14 @@ export default function PrivacidadPage() {
 
         <h2>4. Conservación</h2>
         <p>
-          Los datos de cuenta se conservan mientras la cuenta esté activa. Los contratos firmados y sus
-          evidencias se conservan durante los plazos de prescripción aplicables (con carácter general, seis
-          años a efectos mercantiles y fiscales y cinco años para las acciones personales), ya que la
-          finalidad de la firma electrónica es precisamente acreditar la existencia y el contenido del acuerdo
-          a lo largo del tiempo. Los datos de facturación se conservan conforme a la normativa fiscal.
+          Los datos de cuenta se conservan mientras la cuenta esté activa. Los contratos, sus evidencias y las
+          imágenes de identidad se conservan el plazo que cada espacio de trabajo configura por tipo de
+          documento: cinco años por defecto, contados desde la firma o, si el documento no llegó a firmarse,
+          desde su creación, y entre uno y treinta años como máximo. Ese plazo cubre la finalidad de la firma
+          electrónica, que es acreditar la existencia y el contenido del acuerdo. Al vencer, la purga programada
+          elimina el PDF, las firmas, los enlaces de firma y las imágenes de identidad, y deja constancia en el
+          registro de conservación de qué se eliminó, cuándo y bajo qué plazo. Los datos de facturación se
+          conservan conforme a la normativa fiscal.
         </p>
 
         <h2>5. Destinatarios y encargados</h2>

@@ -80,7 +80,7 @@ export default function TerminosPage() {
 
         <h2>5. Planes, precios y facturación</h2>
         <ul>
-          <li><strong>Gratis (0 €):</strong> hasta 3 contratos de arrendamiento al mes, 1 usuario, dos modelos básicos y sin firma electrónica ni personalización de marca. No requiere tarjeta ni método de pago para activarse.</li>
+          <li><strong>Gratis (0 €):</strong> hasta 2 contratos de arrendamiento al mes, 1 usuario, dos modelos básicos y sin firma electrónica ni personalización de marca. No requiere tarjeta ni método de pago para activarse.</li>
           <li><strong>Premium (19 €/mes + IVA):</strong> 1 usuario, hasta 20 contratos al mes, todos los modelos, firma electrónica, historial documental y actualizaciones legislativas, con la marca BrickSign.</li>
           <li><strong>Agencia (49 €/mes + IVA):</strong> hasta 5 usuarios, hasta 100 contratos al mes, todos los modelos, firma electrónica, gestión centralizada, historial y trazabilidad, soporte prioritario y logo y colores corporativos en documentos y emails.</li>
           <li><strong>Business / API (desde 99 €/mes + IVA):</strong> todo lo de Agencia, API y servidor MCP, integraciones, volumen personalizado y condiciones específicas de almacenamiento y soporte acordadas por escrito.</li>

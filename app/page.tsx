@@ -16,7 +16,7 @@ function fallbackPlans(): Plan[] {
     tagline: String(seed.tagline ?? ""),
     price_cents: Number(seed.price_cents ?? 0),
     currency: "EUR",
-    max_contracts_month: Number(seed.max_contracts_month ?? 3),
+    max_contracts_month: Number(seed.max_contracts_month ?? 2),
     max_users: Number(seed.max_users ?? 1),
     qualified_signature: Number(seed.qualified_signature ?? 0),
     branding: Number(seed.branding ?? 0),
@@ -113,7 +113,7 @@ export default async function LandingPage() {
                 <a href="#precios" className="btn btn-ghost btn-lg">Ver planes</a>
               </div>
               <div className="row" style={{ marginTop: 22, gap: 18, fontSize: ".82rem", color: "#5b6d75" }}>
-                <span><span className="pulse-dot" /> 3 contratos gratis al mes</span>
+                <span><span className="pulse-dot" /> 2 contratos gratis al mes</span>
                 <span>Firma con evidencia criptográfica</span>
                 <span>RGPD por diseño</span>
               </div>
@@ -538,6 +538,16 @@ Authorization: Bearer bs_live_…
             <a href={`mailto:${LEGAL_ENTITY.email}`}>{LEGAL_ENTITY.email}</a>
             <p className="tiny muted" style={{ marginTop: 10 }}>© {year} BrickSign</p>
           </div>
+        </div>
+        <div className="container" style={{ marginTop: 20 }}>
+          <a
+            className="link tiny"
+            href="https://volkern.app/soluciones/real-estate"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            BrickSign by Volkern
+          </a>
         </div>
       </footer>
     </>
