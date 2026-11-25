@@ -1,7 +1,6 @@
-const CACHE = "bricksign-shell-v3";
+const CACHE = "bricksign-shell-v4";
 const OFFLINE_URL = "/offline";
 const SHELL = [
-  OFFLINE_URL,
   "/icons/icon-192.png",
   "/icons/icon-512.png",
   "/icons/apple-touch-icon.png",
@@ -12,7 +11,13 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.addAll(SHELL).catch(() => undefined))
+      .then(async (cache) => {
+        // /offline es lo único imprescindible: si no se puede guardar, la
+        // instalación falla y el navegador lo reintenta en la siguiente visita.
+        await cache.add(OFFLINE_URL);
+        // Iconos y manifest son un extra: sin ellos el aviso sigue sirviendo.
+        await Promise.all(SHELL.map((url) => cache.add(url).catch(() => undefined)));
+      })
       .then(() => self.skipWaiting()),
   );
 });
@@ -26,26 +31,6 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-/**
- * Un documento siempre se pide a la red: así el redirect de /app o /sadmin a
- * /entrar se resuelve en el propio fetch. Antes, cualquier fallo (incluido el
- * redirect opaco que devuelven algunos navegadores al pedir una navegación)
- * acababa en la página de sin conexión y el usuario no podía entrar. Se
- * reintenta una vez y solo entonces se enseña el aviso offline.
- */
-async function navigationResponse(request) {
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    try {
-      return await fetch(request, { redirect: "follow" });
-    } catch {
-      // Corte momentáneo o redirect no seguible: se reintenta sin caché.
-    }
-  }
-  const cached = await caches.match(request);
-  if (cached) return cached;
-  return (await caches.match(OFFLINE_URL)) ?? Response.error();
-}
-
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET") return;
@@ -55,8 +40,13 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // Un documento se pide siempre a la red: así el redirect de /app o /sadmin a
+  // /entrar se resuelve en el propio fetch y no acaba en el aviso de sin
+  // conexión. Solo si la red falla de verdad se enseña la página cacheada.
   if (request.mode === "navigate") {
-    event.respondWith(navigationResponse(request));
+    event.respondWith(
+      fetch(request).catch(async () => (await caches.match(OFFLINE_URL)) ?? Response.error()),
+    );
     return;
   }
 

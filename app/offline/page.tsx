@@ -16,7 +16,6 @@ export default function OfflinePage() {
         </p>
         {/* Enlace normal, no transición de cliente: si se llegó aquí es porque
             la red falló, así que hay que pedir el documento otra vez. */}
-        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
         <a href="/app" className="btn btn-accent">
           Reintentar
         </a>
