@@ -160,6 +160,31 @@ export default async function LandingPage() {
           </div>
         </section>
 
+        <section className="section" id="para-quien">
+          <div className="container">
+            <div className="section-head">
+              <p className="eyebrow">Para quién es</p>
+              <h2>Del propietario que alquila su piso a la agencia con equipo</h2>
+              <p className="lead">
+                El mismo flujo guiado sirve para una operación suelta y para cientos de expedientes al mes.
+              </p>
+            </div>
+            <div className="grid-4">
+              {[
+                ["Propietario particular", "Alquila o vende su vivienda sin plantillas: formulario guiado, normativa de su comunidad y firma por email."],
+                ["Agente inmobiliario", "Cierra en la visita: crea el contrato desde el móvil, envía la firma a las partes y descarga el expediente."],
+                ["Agencia con equipo", "Varios agentes, marca propia, historial por cliente y auditoría en un mismo espacio de trabajo."],
+                ["Portal o inmobiliaria con tecnología", "Conecta la API o el servidor MCP a tu CRM y firma desde la ficha del inmueble."],
+              ].map(([title, text]) => (
+                <div key={title} className="card">
+                  <p className="card-title">{title}</p>
+                  <p className="small muted">{text}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
         <section className="section section-alt" id="modelos">
           <div className="container">
             <div className="section-head">
@@ -260,7 +285,73 @@ export default async function LandingPage() {
           </div>
         </section>
 
-        <section className="section" id="precios">
+        <section className="section" id="certificado">
+          <div className="container">
+            <div className="section-head">
+              <p className="eyebrow">Firma y territorio</p>
+              <h2>Tu certificado, tu comunidad, tu idioma</h2>
+              <p className="lead">
+                Tres piezas que cambian según quién firma y dónde está el inmueble, y que se resuelven dentro
+                del mismo expediente.
+              </p>
+            </div>
+            <div className="grid-3">
+              <div className="card">
+                <p className="card-title">Firma con tu certificado FNMT o DNIe</p>
+                <p className="small muted">
+                  El firmante no necesita alta ni clave nueva: usa el certificado que ya tiene. Descarga la
+                  solicitud, la firma con AutoFirma en su equipo y sube el archivo; la clave privada no sale
+                  de su ordenador.
+                </p>
+                <ul className="tiny muted" style={{ paddingLeft: 16, margin: "10px 0 0", lineHeight: 1.7 }}>
+                  <li>La firma debe cubrir exactamente el documento y la solicitud enviada</li>
+                  <li>Titular, NIF, vigencia y cadena hasta las raíces oficiales de la FNMT y del DNIe</li>
+                  <li>Revocación del certificado consultada (OCSP o CRL) antes de registrar la firma</li>
+                  <li>Resultado sellado con la TSA cualificada configurada</li>
+                </ul>
+              </div>
+              <div className="card">
+                <p className="card-title">19 territorios, cada uno con lo suyo</p>
+                <p className="small muted">
+                  El formulario pregunta la comunidad del inmueble y el contrato incorpora lo que cambia allí,
+                  sin que tengas que recordarlo.
+                </p>
+                <ul className="tiny muted" style={{ paddingLeft: 16, margin: "10px 0 0", lineHeight: 1.7 }}>
+                  <li>17 comunidades autónomas y las dos ciudades autónomas</li>
+                  <li>Depósito de la fianza en el organismo autonómico cuando es obligatorio</li>
+                  <li>Cédula de habitabilidad propia o documento equivalente</li>
+                  <li>Zonas de mercado tensionado e idioma cooficial del territorio</li>
+                </ul>
+                <p className="tiny muted" style={{ marginTop: 10 }}>
+                  La fianza y los preavisos vienen de la LAU y son iguales en todo el Estado: lo autonómico se
+                  suma encima.
+                </p>
+              </div>
+              <div className="card">
+                <p className="card-title">Castellano, catalán e inglés</p>
+                <p className="small muted">
+                  El contrato se redacta y se firma en el idioma que elijan las partes, y el firmante recibe en
+                  ese idioma todo lo que ve.
+                </p>
+                <ul className="tiny muted" style={{ paddingLeft: 16, margin: "10px 0 0", lineHeight: 1.7 }}>
+                  <li>Documento, pantalla de firma y correo de la firma en el mismo idioma</li>
+                  <li>Títulos, cláusulas, fechas y nombre de la comunidad traducidos</li>
+                  <li>El idioma queda en el expediente y la huella se calcula sobre el documento exacto</li>
+                </ul>
+                <p className="tiny muted" style={{ marginTop: 10 }}>
+                  Los enlaces de firma se envían en el idioma del contrato, no en el del panel.
+                </p>
+              </div>
+            </div>
+            <p className="tiny muted" style={{ marginTop: 14 }}>
+              La firma con certificado es una firma electrónica avanzada (art. 26 eIDAS) con sello de tiempo de
+              una TSA cualificada. No es una firma electrónica cualificada (QES): si tu operación exige una QES,
+              debe completarse fuera de BrickSign.
+            </p>
+          </div>
+        </section>
+
+        <section className="section section-alt" id="precios">
           <div className="container">
             <div className="section-head">
               <p className="eyebrow">Planes</p>
@@ -301,7 +392,7 @@ export default async function LandingPage() {
           </div>
         </section>
 
-        <section className="section section-alt">
+        <section className="section">
           <div className="container grid-2" style={{ gap: 40, alignItems: "center" }}>
             <div>
               <p className="eyebrow">Seguridad y aislamiento</p>
@@ -341,7 +432,7 @@ export default async function LandingPage() {
           </div>
         </section>
 
-        <section className="section" id="api">
+        <section className="section section-alt" id="api">
           <div className="container">
             <div className="row-between" style={{ alignItems: "flex-start", gap: 32 }}>
               <div style={{ maxWidth: 560 }}>
@@ -376,6 +467,43 @@ Authorization: Bearer bs_live_…
     "create_contract_draft", … } }`}
                 </pre>
               </div>
+            </div>
+          </div>
+        </section>
+        <section className="section" id="faq">
+          <div className="container">
+            <div className="section-head">
+              <p className="eyebrow">Preguntas frecuentes</p>
+              <h2>Lo que más nos preguntan antes de empezar</h2>
+            </div>
+            <div className="stack-sm">
+              {[
+                [
+                  "¿La firma de BrickSign tiene validez legal?",
+                  "Es una firma electrónica avanzada conforme al art. 26 del Reglamento eIDAS (UE) 910/2014: identifica al firmante, lo vincula con el contenido y cualquier cambio posterior invalida el sello. Cada firma guarda la huella SHA-256 del documento, la firma ECDSA, la identidad y la marca de tiempo de la TSA, y el contrato sellado publica un código con el que cualquiera comprueba la huella y las firmas. No es una firma electrónica cualificada (QES): si tu operación la exige, debe completarse fuera de BrickSign.",
+                ],
+                [
+                  "¿Puedo firmar con mi certificado FNMT o DNIe?",
+                  "Sí. El firmante descarga la solicitud, la firma con AutoFirma en su equipo y sube el archivo: la clave privada no pasa por BrickSign. En servidor se comprueba que la firma cubre ese documento exacto, el titular y su NIF, la vigencia, la cadena hasta las raíces oficiales de la FNMT y del DNIe y que el certificado no esté revocado (OCSP o CRL).",
+                ],
+                [
+                  "¿Qué pasa si cancelo mi plan?",
+                  "Puedes cancelar cuando quieras desde el panel. La baja surte efecto al final del periodo que ya has pagado (mes o año), sin cargos posteriores. Si contratas como consumidor, tienes además 14 días naturales de desistimiento desde la contratación, sin justificar la decisión; fuera de ese plazo no se reembolsan los periodos ya iniciados, salvo error de facturación o interrupción prolongada imputable a nosotros.",
+                ],
+                [
+                  "¿Dónde están mis datos y quién los ve?",
+                  "Cada espacio de trabajo tiene sus propias tablas, con acceso por usuario y registro de auditoría; soporte solo ve metadatos para diagnóstico, nunca el contenido de tus contratos. Los archivos se guardan cifrados en reposo por la infraestructura y se conservan el plazo que configures por tipo de documento (cinco años por defecto, hasta treinta): al vencer se borran el PDF, las firmas y las imágenes de identidad, y queda constancia de qué se eliminó y por qué. Puedes ejercer los derechos de acceso, rectificación, supresión, oposición, limitación y portabilidad escribiendo al contacto de la política de privacidad.",
+                ],
+                [
+                  "¿Puedo firmar un PDF que ya tengo?",
+                  "Sí. Súbelo con «Subir PDF» (hasta 10 MB) y envíalo a firma a las partes, con un máximo de ocho firmantes. BrickSign calcula la huella del archivo exacto, así que la firma sella ese PDF sin cambiarle una coma: el contenido no se edita, y los cambios se hacen subiendo una versión nueva. Enviarlo a firma requiere un plan de pago; en Gratis puedes subirlo y descargarlo.",
+                ],
+              ].map(([question, answer]) => (
+                <div key={question} style={{ border: "1px solid var(--line)", borderRadius: 10, padding: "14px 16px" }}>
+                  <p className="strong small" style={{ marginBottom: 6 }}>{question}</p>
+                  <p className="small muted">{answer}</p>
+                </div>
+              ))}
             </div>
           </div>
         </section>
