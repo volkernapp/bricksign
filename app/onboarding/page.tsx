@@ -103,8 +103,8 @@ export default async function OnboardingPage({
               </p>
             </div>
             <p className="tiny muted" style={{ marginTop: 8 }}>
-              Los planes de pago se activan después, desde Plan y facturación: primero creas el espacio y
-              luego pagas con tarjeta. Así ningún espacio queda activo sin cobro confirmado.
+              Empiezas en el plan Gratis, sin tarjeta ni cobro. Los planes de pago se activan después,
+              desde Plan y facturación, cuando tú quieras.
             </p>
           </div>
 

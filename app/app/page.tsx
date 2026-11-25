@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { Card, Kpi, Notice, PageHeader, StatusBadge, formatDate } from "@/components/ui";
+import { Card, Kpi, PageHeader, StatusBadge, formatDate } from "@/components/ui";
 import { filterPortfolio, portfolioScope } from "@/lib/access";
 import { requireTenantContext } from "@/lib/auth";
 import { CONTRACT_TYPES } from "@/lib/contracts";
@@ -26,7 +26,6 @@ export default async function DashboardPage() {
   const limit = plan.max_contracts_month;
   const usage = tenant.usage_period === new Date().toISOString().slice(0, 7) ? tenant.contracts_month : 0;
   const usagePct = limit > 0 ? Math.min(100, Math.round((usage / limit) * 100)) : 0;
-  const needsVerification = plan.id === "free" && tenant.subscription_status !== "verified";
 
   return (
     <>
@@ -40,15 +39,6 @@ export default async function DashboardPage() {
           </Link>
         }
       />
-
-      {needsVerification ? (
-        <div style={{ marginBottom: 16 }}>
-          <Notice tone="warn" title="Verifica tu cuenta para activar el plan Gratis">
-            El plan Gratis requiere verificar un método de pago con un cargo de 0 €. No se realiza ningún cobro.{" "}
-            <Link href="/app/plan?verificar=1" className="link">Verificar ahora</Link>
-          </Notice>
-        </div>
-      ) : null}
 
       <div className="grid-4" style={{ marginBottom: 18 }}>
         <Kpi label="Contratos este mes" value={usage} hint={limit > 0 ? `Límite del plan: ${limit}` : "Ilimitados"} />

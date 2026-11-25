@@ -125,20 +125,6 @@ export async function processStripeEvent(
 
   switch (event.type) {
     case "checkout.session.completed": {
-      if (object.mode === "setup") {
-        await updateTenant(tenant.id, {
-          subscription_status: "verified",
-          ...stripeIdPatch(mode, { customer: object.customer }),
-        });
-        await audit({
-          tenantId: tenant.id,
-          action: "billing.free_verified",
-          entity: "account",
-          entityId: tenant.id,
-          meta: { customer: object.customer ?? null },
-        });
-        break;
-      }
       // Asynchronous payment methods finish checkout before the money arrives;
       // the subscription events are the authority in that case.
       if (

@@ -68,7 +68,7 @@ export default async function IntegracionesPage({
       <div className="grid-2" style={{ alignItems: "start" }}>
         <Card
           title="Stripe · cobros"
-          description="Suscripciones y verificación del plan Gratis con una autorización de 0 €. Las claves se leen de Sites → Secrets; aquí solo se elige en qué entorno se cobra."
+          description="Suscripciones de los planes de pago. Las claves se leen de Sites → Secrets; aquí solo se elige en qué entorno se cobra."
           action={
             <Badge tone={stripe.configured ? "ok" : "warn"}>
               {stripe.configured ? "Configurada" : "Pendiente"}

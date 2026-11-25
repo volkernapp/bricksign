@@ -32,7 +32,7 @@ export const LEGAL_ENTITY = {
  * poder demostrar bajo qué texto contrató cada espacio de trabajo; cámbiala
  * cuando modifiques el contenido de /legal/terminos.
  */
-export const TERMS_VERSION = "2026-11-21";
+export const TERMS_VERSION = "2026-11-25";
 
 /** Valor visible de un campo del titular: el dato real o el marcador si aún falta. */
 export function legalValue(field: keyof typeof LEGAL_ENTITY): string {

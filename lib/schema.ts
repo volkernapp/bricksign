@@ -357,10 +357,10 @@ export const PLAN_SEEDS: Array<Record<string, unknown>> = [
       "1 usuario",
       "Arrendamiento de vivienda habitual y de uso temporal",
       "Formularios guiados y documento imprimible en PDF",
-      "Verificación de la cuenta con tarjeta a 0 €",
+      "Sin tarjeta ni compromiso de permanencia",
     ]),
     position: 1,
-    cost_note: "0 € · verificación con tarjeta a 0 €",
+    cost_note: "0 € · sin tarjeta",
   },
   {
     id: "premium",

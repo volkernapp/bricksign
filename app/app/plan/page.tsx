@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { Badge, Card, Notice, PageHeader, PlanBadge, formatDate } from "@/components/ui";
+import { Card, Notice, PageHeader, PlanBadge, formatDate } from "@/components/ui";
 import { requireTenantContext } from "@/lib/auth";
 import { getPlans, formatPrice, planFeatures, planAllowedTypes } from "@/lib/plans";
 import { stripeConfig, tenantStripeIds } from "@/lib/stripe";
@@ -15,7 +15,6 @@ export default async function PlanPage({
 }: {
   searchParams: Promise<{
     checkout?: string;
-    verificar?: string;
     limit?: string;
     error?: string;
   }>;
@@ -30,14 +29,13 @@ export default async function PlanPage({
   const allowed = planAllowedTypes(plan);
   const period = new Date().toISOString().slice(0, 7);
   const usage = tenant.usage_period === period ? tenant.contracts_month : 0;
-  const verified = tenant.subscription_status === "verified" || tenant.subscription_status === "active";
 
   return (
     <>
       <PageHeader
         eyebrow="Cuenta"
         title="Plan y facturación"
-        description="Gestiona tu suscripción, verifica la cuenta del plan Gratis y revisa el consumo del mes."
+        description="Gestiona tu suscripción y revisa el consumo del mes."
         action={<PlanBadge plan={plan.id} />}
       />
 
@@ -77,14 +75,6 @@ export default async function PlanPage({
           </Notice>
         </div>
       ) : null}
-      {params.verificar ? (
-        <div style={{ marginBottom: 16 }}>
-          <Notice tone="info" title="Verifica tu cuenta para activar el plan Gratis">
-            El plan Gratis se activa verificando un método de pago con una autorización de <strong>0 €</strong>.
-            No se realiza ningún cargo: sirve para acreditar que la cuenta es real y evitar abusos.
-          </Notice>
-        </div>
-      ) : null}
       {params.limit ? (
         <div style={{ marginBottom: 16 }}>
           <Notice tone="warn">
@@ -109,7 +99,7 @@ export default async function PlanPage({
       ) : null}
 
       <div className="grid-2" style={{ alignItems: "start", marginBottom: 20 }}>
-        <Card title="Tu plan actual" action={<Badge tone={verified ? "ok" : "warn"}>{verified ? "Verificado" : "Sin verificar"}</Badge>}>
+        <Card title="Tu plan actual">
           <div className="row-between" style={{ marginBottom: 10 }}>
             <div>
               <p className="strong" style={{ fontSize: "1.1rem" }}>{plan.name}</p>
@@ -139,23 +129,15 @@ export default async function PlanPage({
               <span className="small strong">{tenant.current_period_end ? formatDate(tenant.current_period_end) : "—"}</span>
             </div>
           </div>
-          <div className="row" style={{ marginTop: 16, gap: 8 }}>
-            {plan.price_cents === 0 && !verified ? (
-              <form action="/api/stripe/checkout" method="post">
-                <input type="hidden" name="plan" value="free" />
-                <button type="submit" className="btn btn-accent" disabled={!stripe.configured}>
-                  Verificar con tarjeta (0 €)
-                </button>
-              </form>
-            ) : null}
-            {stripeIds.customerId ? (
+          {stripeIds.customerId ? (
+            <div className="row" style={{ marginTop: 16, gap: 8 }}>
               <form action="/api/stripe/portal" method="post">
                 <button type="submit" className="btn btn-ghost" disabled={!stripe.configured}>
                   Gestionar facturación
                 </button>
               </form>
-            ) : null}
-          </div>
+            </div>
+          ) : null}
         </Card>
 
         <Card title="Qué incluye cada plan">

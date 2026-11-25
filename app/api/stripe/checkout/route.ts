@@ -38,22 +38,15 @@ export async function POST(request: Request) {
   const stripe = await stripeConfig();
   const ids = tenantStripeIds(context.tenant, stripe.mode);
 
-  // Gratis: a verified workspace only needs the 0 € card check; a workspace
-  // with a paid subscription cancels at the end of the period it already paid.
+  // Gratis: no pide tarjeta ni verificación. Un espacio con suscripción de pago
+  // la cancela al final del periodo que ya pagó.
   if (plan.price_cents === 0) {
     if (ids.subscriptionId) {
       const cancellation = await cancelSubscriptionAtPeriodEnd(context.tenant);
       if (!cancellation.ok) fail(cancellation.error ?? "No se pudo cancelar la suscripción");
       redirect("/app/plan?checkout=period_end");
     }
-    const result = await createSubscriptionCheckout({
-      tenant: context.tenant,
-      plan,
-      origin,
-      customerEmail: user.email ?? null,
-    });
-    if (!result.ok || !result.url) fail(result.error ?? "No se pudo iniciar la verificación");
-    redirect(result.url!);
+    redirect("/app/plan");
   }
 
   // Paid plan on an existing subscription: update it with proration instead of

@@ -123,6 +123,24 @@ export async function ensureSchema(): Promise<void> {
           .run();
       }
 
+      // El plan Gratis ya no pide tarjeta: refresca su copy una sola vez en las
+      // bases existentes, donde solo se actualiza lo que se sembró al crearlas.
+      const noCardCopy = await db
+        .prepare(`SELECT value FROM meta WHERE key = 'plans_no_card_v4'`)
+        .first<{ value: string }>();
+      if (!noCardCopy) {
+        const freePlan = PLAN_SEEDS.find((plan) => plan.id === "free");
+        if (freePlan) {
+          await db
+            .prepare(`UPDATE plans SET features = ?, cost_note = ? WHERE id = 'free'`)
+            .bind(freePlan.features, freePlan.cost_note ?? null)
+            .run();
+        }
+        await db
+          .prepare(`INSERT INTO meta (key, value) VALUES ('plans_no_card_v4', '1') ON CONFLICT(key) DO NOTHING`)
+          .run();
+      }
+
       // Offices and portfolio scope arrived after the first workspaces: add the
       // columns once, defaulting every member to the whole portfolio.
       const membershipColumns = await db

@@ -67,5 +67,5 @@ export async function createWorkspace(formData: FormData) {
     meta: { name: tenant.name, plan: tenant.plan_id, d1_mode: tenant.d1_mode },
   });
 
-  redirect("/app/plan?verificar=1");
+  redirect("/app");
 }

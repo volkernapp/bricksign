@@ -208,15 +208,12 @@ async function stripeRequest<T>(
 export interface CheckoutResult {
   ok: boolean;
   url?: string;
-  sessionId?: string;
-  mode?: "subscription" | "setup";
   error?: string;
 }
 
 /**
- * Creates a Stripe Checkout session.
- * - Paid plans: subscription mode with the plan price.
- * - Free plan: `setup` mode, which verifies the card with a 0 € authorisation.
+ * Creates a Stripe Checkout session for a paid plan (subscription mode with the
+ * plan price). El plan Gratis no abre checkout: no pide tarjeta ni verificación.
  *
  * Prices are sent as net amounts (`tax_behavior=exclusive`) and Stripe Tax is
  * enabled, so the invoice adds the VAT that applies to the customer.
@@ -227,17 +224,21 @@ export async function createSubscriptionCheckout(input: {
   origin: string;
   customerEmail?: string | null;
 }): Promise<CheckoutResult> {
+  // El plan Gratis no pide tarjeta ni verificación: no se abre ningún checkout.
+  if (input.plan.price_cents === 0) {
+    return { ok: false, error: "El plan Gratis no necesita pago ni verificación." };
+  }
+
   const config = await stripeConfig();
   const blocked = stripeBlockReason(config);
   if (blocked) return { ok: false, error: blocked };
 
   const ids = tenantStripeIds(input.tenant, config.mode);
-  const isFree = input.plan.price_cents === 0;
   const successUrl = `${input.origin}/app/plan?checkout=ok&plan=${input.plan.id}`;
   const cancelUrl = `${input.origin}/app/plan?checkout=cancel`;
 
   const base: FormRecord = {
-    mode: isFree ? "setup" : "subscription",
+    mode: "subscription",
     success_url: successUrl,
     cancel_url: cancelUrl,
     locale: "es",
@@ -258,25 +259,19 @@ export async function createSubscriptionCheckout(input: {
         : {}),
   };
 
-  if (!isFree) {
-    base["line_items[0][quantity]"] = 1;
-    base["line_items[0][price_data][currency]"] = input.plan.currency.toLowerCase();
-    base["line_items[0][price_data][unit_amount]"] = input.plan.price_cents;
-    base["line_items[0][price_data][recurring][interval]"] = input.plan.interval;
-    base["line_items[0][price_data][product_data][name]"] = `BrickSign ${input.plan.name}`;
-    base["line_items[0][price_data][product_data][description]"] = input.plan.tagline ?? "";
-    // Prices are net: Stripe Tax adds the VAT of the customer's country.
-    base["line_items[0][price_data][tax_behavior]"] = "exclusive";
-    base["subscription_data[metadata][tenant_id]"] = input.tenant.id;
-    base["subscription_data[metadata][plan_id]"] = input.plan.id;
-    base["payment_method_collection"] = "always";
-    base["automatic_tax[enabled]"] = true;
-    base["billing_address_collection"] = "required";
-  } else {
-    base["payment_method_collection"] = "always";
-    base["setup_intent_data[metadata][tenant_id]"] = input.tenant.id;
-    base["setup_intent_data[metadata][purpose]"] = "free_plan_verification";
-  }
+  base["line_items[0][quantity]"] = 1;
+  base["line_items[0][price_data][currency]"] = input.plan.currency.toLowerCase();
+  base["line_items[0][price_data][unit_amount]"] = input.plan.price_cents;
+  base["line_items[0][price_data][recurring][interval]"] = input.plan.interval;
+  base["line_items[0][price_data][product_data][name]"] = `BrickSign ${input.plan.name}`;
+  base["line_items[0][price_data][product_data][description]"] = input.plan.tagline ?? "";
+  // Prices are net: Stripe Tax adds the VAT of the customer's country.
+  base["line_items[0][price_data][tax_behavior]"] = "exclusive";
+  base["subscription_data[metadata][tenant_id]"] = input.tenant.id;
+  base["subscription_data[metadata][plan_id]"] = input.plan.id;
+  base["payment_method_collection"] = "always";
+  base["automatic_tax[enabled]"] = true;
+  base["billing_address_collection"] = "required";
 
   const result = await stripeRequest<{ id?: string; url?: string }>(
     config.secretKey,
@@ -286,12 +281,7 @@ export async function createSubscriptionCheckout(input: {
   if (!result.ok || !result.data?.url) {
     return { ok: false, error: result.error ?? "El proveedor de pagos no devolvió una URL de pago" };
   }
-  return {
-    ok: true,
-    url: result.data.url,
-    sessionId: result.data.id,
-    mode: isFree ? "setup" : "subscription",
-  };
+  return { ok: true, url: result.data.url };
 }
 
 export async function createBillingPortalSession(

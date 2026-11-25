@@ -20,7 +20,7 @@ export default function TerminosPage() {
       <main className="container-narrow section legal-body">
         <p className="eyebrow">Legal</p>
         <h1 style={{ fontSize: "clamp(1.9rem, 4vw, 2.6rem)", margin: "8px 0 6px" }}>Términos de uso</h1>
-        <p className="small muted">Última actualización: 20 de noviembre de 2026</p>
+        <p className="small muted">Última actualización: 25 de noviembre de 2026</p>
 
         <h2>1. Objeto y titular</h2>
         <p>
@@ -80,7 +80,7 @@ export default function TerminosPage() {
 
         <h2>5. Planes, precios y facturación</h2>
         <ul>
-          <li><strong>Gratis (0 €):</strong> hasta 3 contratos de arrendamiento al mes, 1 usuario, sin firma electrónica. La activación requiere verificar un método de pago mediante una autorización de 0 € (no se realiza cargo alguno).</li>
+          <li><strong>Gratis (0 €):</strong> hasta 3 contratos de arrendamiento al mes, 1 usuario, sin firma electrónica. No requiere tarjeta ni método de pago para activarse.</li>
           <li><strong>Premium (15 €/mes + IVA):</strong> contratos ilimitados, hasta 3 usuarios, contratos con la marca del cliente y firma electrónica incluida.</li>
           <li><strong>Agencia:</strong> todo lo de Premium, usuarios ilimitados, API y MCP para portales, auditoría exportable y soporte prioritario.</li>
         </ul>

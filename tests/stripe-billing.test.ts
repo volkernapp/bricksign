@@ -176,6 +176,26 @@ test("el checkout de un plan de pago aplica Stripe Tax con precios netos", async
   }
 });
 
+test("el plan Gratis no abre checkout ni pide tarjeta", async () => {
+  const tenant = await createTenant({ name: "Gratis sin tarjeta", ownerSub: "user_gratis_tarjeta" });
+  stubStripe((call) => {
+    throw new Error(`Stripe no debería recibir ${call.method} ${call.url}`);
+  });
+  try {
+    const result = await createSubscriptionCheckout({
+      tenant,
+      plan: (await getPlan("free"))!,
+      origin: "https://www.bricksign.es",
+      customerEmail: "gratis@example.test",
+    });
+    assert.equal(result.ok, false);
+    assert.match(result.error ?? "", /Gratis/);
+    assert.equal(calls.length, 0, "no debe abrir ninguna sesión de Stripe");
+  } finally {
+    restoreFetch();
+  }
+});
+
 test("cambiar de plan actualiza la suscripción con prorrateo, sin abrir otra", async () => {
   const tenant = await paidTenant("cambio");
   const plan = (await getPlan("agencia"))!;
