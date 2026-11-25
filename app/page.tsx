@@ -164,7 +164,7 @@ export default async function LandingPage() {
           <div className="container">
             <div className="section-head">
               <p className="eyebrow">Modelos legales</p>
-              <h2>Cuatro contratos, un flujo guiado</h2>
+              <h2>Cinco contratos, un flujo guiado</h2>
               <p className="lead">
                 Cada modelo tiene su propio formulario: BrickSign pregunta sólo lo que corresponde a ese caso
                 y redacta las cláusulas con la normativa aplicable.
@@ -190,12 +190,12 @@ export default async function LandingPage() {
             <div>
               <p className="eyebrow">Normativa conectada</p>
               <h2 style={{ fontSize: "clamp(1.7rem, 3.2vw, 2.4rem)", marginBottom: 12 }}>
-                Legislación estatal y autonómica, directo del BOE
+                Legislación estatal del BOE y variantes autonómicas
               </h2>
               <p className="lead" style={{ marginBottom: 14 }}>
-                BrickSign consulta legislación oficial publicada en el BOE: metadatos, vigencia y texto
-                consolidado de cada norma, con caché para que el equipo jurídico trabaje con la versión
-                vigente.
+                BrickSign consulta la legislación estatal publicada en el BOE —metadatos, vigencia y texto
+                consolidado, con caché de la versión vigente— y aplica las variantes revisadas de cada
+                comunidad: depósito autonómico, cédula de habitabilidad, zonas tensionadas e idioma.
               </p>
               <ul className="price-list" style={{ marginBottom: 18 }}>
                 <li>Búsqueda de normas consolidadas por título, rango y fecha</li>
@@ -243,10 +243,10 @@ export default async function LandingPage() {
             </div>
             <div className="grid-3">
               {[
-                ["Firma electrónica propia", "Firma avanzada (art. 26 eIDAS) generada por BrickSign: código de un solo uso al email, firma ECDSA y sello de tiempo. Sin depender de terceros."],
+                ["Firma electrónica propia", "Firma avanzada (art. 26 eIDAS) generada por BrickSign: código de un solo uso al email y firma ECDSA. No depende de un proveedor de firma; el sello de tiempo lo aporta una TSA cualificada."],
                 ["Documento inmutable", "En cuanto se firma, el contrato se bloquea: no admite modificaciones ni borrado."],
                 ["Verificación pública", "Cada contrato sellado tiene un código (BS-XXXX-XXXX) con el que cualquiera comprueba la huella y las firmas."],
-                ["Correo certificado de envío", "Envío del contrato por email y registro de entrega en el historial del contrato."],
+                ["Envío con acuse y registro", "El contrato se envía por email y cada entrega queda registrada en el historial del contrato."],
                 ["Auditoría completa", "Quién creó, envió, firmó o cambió un plan: todo queda en un log con hash encadenado."],
                 ["Cumplimiento RGPD", "Anexo de información al interesado en cada contrato, bases jurídicas y minimización de datos."],
               ].map(([title, text]) => (
@@ -293,8 +293,10 @@ export default async function LandingPage() {
             </div>
             <p className="small muted" style={{ marginTop: 16 }}>
               El plan Gratis no pide tarjeta. Todos los precios son sin IVA: el IVA se añade en el pago y en
-              la factura. Si eliges el pago anual, pagas diez meses y usas doce: dos meses gratis. Cancela
-              cuando quieras: el contrato firmado siempre permanece disponible.
+              la factura. Si eliges el pago anual, pagas diez meses y usas doce: dos meses gratis. Puedes
+              cancelar cuando quieras desde el panel: la baja se aplica al final del periodo que ya has
+              pagado (mes o año), sin cargos posteriores, y no se reembolsan los periodos ya iniciados. El
+              contrato firmado siempre permanece disponible.
             </p>
           </div>
         </section>
@@ -304,14 +306,15 @@ export default async function LandingPage() {
             <div>
               <p className="eyebrow">Seguridad y aislamiento</p>
               <h2 style={{ fontSize: "clamp(1.7rem, 3.2vw, 2.3rem)", marginBottom: 12 }}>
-                Cada despacho, con su propia base de datos
+                Contratos aislados por despacho
               </h2>
               <p className="lead" style={{ marginBottom: 14 }}>
-                Los contratos no se mezclan nunca: cada cliente se aprovisiona con almacenamiento aislado,
-                con control de acceso por usuario y registro de auditoría por cliente.
+                Los contratos no se mezclan nunca: cada cliente tiene sus propias tablas, con control de
+                acceso por usuario y auditoría por espacio de trabajo. Si lo necesitas, tu espacio puede
+                usar una base de datos dedicada.
               </p>
               <ul className="price-list">
-                <li>Aislamiento físico de los contratos por cliente</li>
+                <li>Tablas propias por cliente; base de datos dedicada opcional</li>
                 <li>Roles de propietario, administrador y agente</li>
                 <li>Claves de API revocables por espacio de trabajo</li>
                 <li>Exportación de auditoría para el responsable de tratamiento</li>
@@ -320,9 +323,9 @@ export default async function LandingPage() {
             <div className="card">
               <div className="stack-sm">
                 {[
-                  ["Cliente A · Agencia Centro", "Almacenamiento aislado · 128 contratos"],
-                  ["Cliente B · Propietario particular", "Almacenamiento aislado · 6 contratos"],
-                  ["Cliente C · Grupo Inmobiliario", "Almacenamiento aislado · 1.024 contratos · 12 usuarios"],
+                  ["Cliente A · Agencia Centro", "Tablas aisladas · 128 contratos"],
+                  ["Cliente B · Propietario particular", "Tablas aisladas · 6 contratos"],
+                  ["Cliente C · Grupo Inmobiliario", "Tablas aisladas · 1.024 contratos · 12 usuarios"],
                 ].map(([name, meta]) => (
                   <div key={name} style={{ border: "1px solid var(--line)", borderRadius: 10, padding: "11px 13px" }}>
                     <p className="strong small">{name}</p>
@@ -331,7 +334,8 @@ export default async function LandingPage() {
                 ))}
               </div>
               <p className="tiny muted" style={{ marginTop: 12 }}>
-                Sin acceso cruzado entre clientes, ni siquiera desde soporte.
+                Sin acceso cruzado entre clientes. Soporte solo ve metadatos para diagnóstico, nunca el
+                contenido de los contratos.
               </p>
             </div>
           </div>
@@ -351,7 +355,7 @@ export default async function LandingPage() {
                 </p>
                 <div className="row" style={{ gap: 10 }}>
                   <Link href="/app/desarrolladores" className="btn btn-teal">Ver documentación</Link>
-                  <Link href="/onboarding" className="btn btn-ghost">Crear clave</Link>
+                  <ContactBusinessButton className="btn btn-ghost" label="Hablar con ventas" />
                 </div>
               </div>
               <div className="card" style={{ minWidth: 300, flex: 1, maxWidth: 460 }}>
