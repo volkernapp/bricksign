@@ -24,6 +24,7 @@ function fallbackPlans(): Plan[] {
     allowed_types: String(seed.allowed_types ?? "[]"),
     features: String(seed.features ?? "[]"),
     stripe_price_id: null,
+    stripe_test_price_id: null,
     active: 1,
     position: Number(seed.position ?? 0),
     cost_note: String(seed.cost_note ?? ""),

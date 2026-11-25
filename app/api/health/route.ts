@@ -4,7 +4,7 @@ import { mailjetConfig } from "@/lib/mailjet";
 import { lastRun, maybeDailyCheck, normWatchToken } from "@/lib/norm-watch";
 import { maybeDailyRetention } from "@/lib/retention";
 import { signingKeyStatus } from "@/lib/signature-engine";
-import { stripeKeyStatus } from "@/lib/stripe";
+import { stripeHealth } from "@/lib/stripe";
 import { timestampConfig } from "@/lib/tsa";
 
 export const dynamic = "force-dynamic";
@@ -39,8 +39,10 @@ export async function GET() {
         tsa: (await timestampConfig()) ? "ready" : "unset",
         // Transactional email: only reports whether the Mailjet keys are stored.
         mailjet: (await mailjetConfig()).configured ? "ready" : "unset",
-        // Secret key accepted by Stripe: checked with a read-only call, no charge.
-        stripe: await stripeKeyStatus(),
+        // Clave secreta, modo y signing secret del webhook. `stripe` valida la
+        // clave con una llamada de solo lectura; `stripe_mode` evita confundir
+        // Live con Test y `stripe_webhook` avisa si los pagos no activarían el plan.
+        ...(await stripeHealth()),
         // External scheduler token for the normative watch (optional).
         norm_watch: (await normWatchToken()) ? "ready" : "unset",
         // Last normative check recorded in the control plane.

@@ -20,8 +20,12 @@ export interface TenantRow {
   d1_mode: "shared" | "dedicated";
   d1_id: string | null;
   d1_name: string | null;
+  /** Ids de Stripe de Live (los históricos). */
   stripe_customer_id: string | null;
   stripe_subscription_id: string | null;
+  /** Ids del modo de prueba: una prueba nunca sobrescribe los de Live. */
+  stripe_test_customer_id: string | null;
+  stripe_test_subscription_id: string | null;
   subscription_status: string | null;
   current_period_end: string | null;
   contracts_month: number;
@@ -182,6 +186,20 @@ export async function createTenant(input: {
   return created;
 }
 
+/** Lo que el webhook y el checkout escriben en un espacio, separado por modo. */
+export type TenantBillingPatch = Partial<
+  Pick<
+    TenantRow,
+    | "plan_id"
+    | "subscription_status"
+    | "current_period_end"
+    | "stripe_customer_id"
+    | "stripe_subscription_id"
+    | "stripe_test_customer_id"
+    | "stripe_test_subscription_id"
+  >
+>;
+
 export async function updateTenant(
   id: string,
   patch: Partial<
@@ -201,6 +219,8 @@ export async function updateTenant(
       | "subscription_status"
       | "stripe_customer_id"
       | "stripe_subscription_id"
+      | "stripe_test_customer_id"
+      | "stripe_test_subscription_id"
       | "current_period_end"
     >
   >,

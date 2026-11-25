@@ -148,6 +148,32 @@ export async function ensureSchema(): Promise<void> {
         await db.prepare(`ALTER TABLE invites ADD COLUMN scope TEXT NOT NULL DEFAULT 'all'`).run();
       }
 
+      // Stripe por modo: los ids y el Price de Live siguen en las columnas
+      // históricas y Test estrena las suyas, para que una prueba no los pise.
+      // Dos isolates pueden migrar a la vez, así que un "duplicate column" no
+      // debe tumbar la petición: la columna ya está puesta.
+      const addColumn = async (table: string, column: string, definition: string) => {
+        try {
+          await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`).run();
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          if (!/duplicate column/i.test(message)) throw error;
+        }
+      };
+      const planColumns = await db.prepare(`PRAGMA table_info(plans)`).all<{ name: string }>();
+      if (!planColumns.results.some((column) => column.name === "stripe_test_price_id")) {
+        await addColumn("plans", "stripe_test_price_id", "TEXT");
+      }
+      const tenantColumns = await db.prepare(`PRAGMA table_info(tenants)`).all<{ name: string }>();
+      const hasTenantColumn = (name: string) =>
+        tenantColumns.results.some((column) => column.name === name);
+      if (!hasTenantColumn("stripe_test_customer_id")) {
+        await addColumn("tenants", "stripe_test_customer_id", "TEXT");
+      }
+      if (!hasTenantColumn("stripe_test_subscription_id")) {
+        await addColumn("tenants", "stripe_test_subscription_id", "TEXT");
+      }
+
       // The contract signing key now comes exclusively from Sites → Secrets.
       // Older builds kept an auto-generated copy in the database: drop it.
       await db.prepare(`DELETE FROM meta WHERE key = 'signing_key'`).run();

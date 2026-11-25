@@ -7,6 +7,7 @@ import {
   setStripeMode,
   stripeBlockReason,
   stripeConfig,
+  stripeHealth,
 } from "../lib/stripe";
 import { useTestEnv } from "./helpers/fake-env";
 
@@ -57,4 +58,38 @@ test("sin el signing secret del modo activo no se cobra", async () => {
   });
 
   assert.equal(result.ok, false);
+});
+
+test("la salud dice el modo activo y si falta el signing secret del webhook", async () => {
+  const env = await getAppEnv();
+  await setStripeMode("test");
+
+  const originalFetch = globalThis.fetch;
+  // La comprobación de la clave es de solo lectura: basta con un saldo falso.
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify({ object: "balance", available: [] }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    })) as typeof fetch;
+
+  try {
+    env.STRIPE_TEST_WEBHOOK_SECRET = "whsec_test_mode";
+    let health = await stripeHealth();
+    assert.deepEqual(health, {
+      stripe: "ready",
+      stripe_mode: "test",
+      stripe_webhook: "ready",
+    });
+
+    // Con la clave válida pero sin signing secret, "ready" no basta: el pago
+    // se cobraría y el plan no se activaría.
+    delete env.STRIPE_TEST_WEBHOOK_SECRET;
+    health = await stripeHealth();
+    assert.equal(health.stripe, "ready");
+    assert.equal(health.stripe_mode, "test", "no debe confundirse con Live");
+    assert.equal(health.stripe_webhook, "missing");
+  } finally {
+    globalThis.fetch = originalFetch;
+    env.STRIPE_TEST_WEBHOOK_SECRET = "whsec_test_mode";
+  }
 });

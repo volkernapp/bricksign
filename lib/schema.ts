@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS plans (
   allowed_types TEXT NOT NULL DEFAULT '[]',
   features TEXT NOT NULL DEFAULT '[]',
   stripe_price_id TEXT,
+  stripe_test_price_id TEXT,
   active INTEGER NOT NULL DEFAULT 1,
   position INTEGER NOT NULL DEFAULT 0,
   cost_note TEXT
@@ -49,6 +50,8 @@ CREATE TABLE IF NOT EXISTS tenants (
   d1_name TEXT,
   stripe_customer_id TEXT,
   stripe_subscription_id TEXT,
+  stripe_test_customer_id TEXT,
+  stripe_test_subscription_id TEXT,
   subscription_status TEXT,
   current_period_end TEXT,
   contracts_month INTEGER NOT NULL DEFAULT 0,

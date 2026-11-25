@@ -7,6 +7,8 @@ import {
   cancelSubscriptionAtPeriodEnd,
   changeSubscriptionPlan,
   createSubscriptionCheckout,
+  stripeConfig,
+  tenantStripeIds,
 } from "@/lib/stripe";
 import { updateTenant } from "@/lib/tenants";
 
@@ -30,10 +32,16 @@ export async function POST(request: Request) {
   const fail = (message: string) =>
     redirect(`/app/plan?error=${encodeURIComponent(message.slice(0, 160))}`);
 
+  // Los ids se eligen por modo. En Test el espacio puede tener una suscripción
+  // de Live: la API de prueba no la conoce, así que se trata como si no hubiera
+  // y se abre un checkout nuevo en lugar de responder un 404 de Stripe.
+  const stripe = await stripeConfig();
+  const ids = tenantStripeIds(context.tenant, stripe.mode);
+
   // Gratis: a verified workspace only needs the 0 € card check; a workspace
   // with a paid subscription cancels at the end of the period it already paid.
   if (plan.price_cents === 0) {
-    if (context.tenant.stripe_subscription_id) {
+    if (ids.subscriptionId) {
       const cancellation = await cancelSubscriptionAtPeriodEnd(context.tenant);
       if (!cancellation.ok) fail(cancellation.error ?? "No se pudo cancelar la suscripción");
       redirect("/app/plan?checkout=period_end");
@@ -50,7 +58,7 @@ export async function POST(request: Request) {
 
   // Paid plan on an existing subscription: update it with proration instead of
   // opening a second subscription.
-  if (context.tenant.stripe_subscription_id) {
+  if (ids.subscriptionId) {
     const change = await changeSubscriptionPlan({ tenant: context.tenant, plan });
     if (!change.ok) fail(change.error ?? "No se pudo cambiar el plan");
     await updateTenant(context.tenant.id, {

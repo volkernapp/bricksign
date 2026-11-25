@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Badge, Card, Notice, PageHeader, PlanBadge, formatDate } from "@/components/ui";
 import { requireTenantContext } from "@/lib/auth";
 import { getPlans, formatPrice, planFeatures, planAllowedTypes } from "@/lib/plans";
-import { stripeConfig } from "@/lib/stripe";
+import { stripeConfig, tenantStripeIds } from "@/lib/stripe";
 import { CONTRACT_TYPES } from "@/lib/contracts";
 import { membershipsForTenant } from "@/lib/tenants";
 
@@ -24,6 +24,8 @@ export default async function PlanPage({
   const { tenant, plan } = await requireTenantContext();
   const plans = await getPlans();
   const stripe = await stripeConfig();
+  // El portal solo tiene sentido con el cliente del modo activo.
+  const stripeIds = tenantStripeIds(tenant, stripe.mode);
   const members = await membershipsForTenant(tenant.id);
   const allowed = planAllowedTypes(plan);
   const period = new Date().toISOString().slice(0, 7);
@@ -146,7 +148,7 @@ export default async function PlanPage({
                 </button>
               </form>
             ) : null}
-            {tenant.stripe_customer_id ? (
+            {stripeIds.customerId ? (
               <form action="/api/stripe/portal" method="post">
                 <button type="submit" className="btn btn-ghost" disabled={!stripe.configured}>
                   Gestionar facturación

@@ -1,7 +1,8 @@
 import { audit } from "./audit";
 import { one } from "./db";
 import { getPlan } from "./plans";
-import { updateTenant, type TenantRow } from "./tenants";
+import type { StripeMode } from "./stripe";
+import { updateTenant, type TenantBillingPatch, type TenantRow } from "./tenants";
 
 /** Subconjunto del objeto de Stripe que necesita el webhook. */
 export interface StripeEventObject {
@@ -54,21 +55,46 @@ function periodEndOf(object: StripeEventObject): string | null {
 }
 
 /**
+ * Escribe los ids en las columnas del modo del evento: Live usa las históricas
+ * y Test las suyas, así un evento de prueba no sobrescribe los ids reales.
+ */
+function stripeIdPatch(
+  mode: StripeMode,
+  ids: { customer?: string; subscription?: string | null },
+): TenantBillingPatch {
+  const patch: TenantBillingPatch = {};
+  if (ids.customer !== undefined) {
+    patch[mode === "test" ? "stripe_test_customer_id" : "stripe_customer_id"] = ids.customer;
+  }
+  if (ids.subscription !== undefined) {
+    patch[mode === "test" ? "stripe_test_subscription_id" : "stripe_subscription_id"] =
+      ids.subscription;
+  }
+  return patch;
+}
+
+/**
  * Resolves the workspace from the identifiers Stripe includes in every event.
  * Invoices do not carry our metadata, so the lookup falls back to the customer
  * and the subscription stored when the checkout completed.
  */
 export async function resolveTenantForStripeObject(
   object: StripeEventObject,
+  mode: StripeMode = "live",
 ): Promise<TenantRow | null> {
   const tenantId = object.metadata?.tenant_id ?? object.client_reference_id;
   if (tenantId) {
     const tenant = await one<TenantRow>(`SELECT * FROM tenants WHERE id = ?`, [tenantId]);
     if (tenant) return tenant;
   }
+  // Los ids solo existen en el modo que los creó: buscar en las columnas del
+  // otro modo no encontraría nada (o, peor, a un espacio equivocado).
+  const customerColumn = mode === "test" ? "stripe_test_customer_id" : "stripe_customer_id";
+  const subscriptionColumn =
+    mode === "test" ? "stripe_test_subscription_id" : "stripe_subscription_id";
   if (object.customer) {
     const tenant = await one<TenantRow>(
-      `SELECT * FROM tenants WHERE stripe_customer_id = ?`,
+      `SELECT * FROM tenants WHERE ${customerColumn} = ?`,
       [object.customer],
     );
     if (tenant) return tenant;
@@ -76,7 +102,7 @@ export async function resolveTenantForStripeObject(
   const subscription = subscriptionIdOf(object);
   if (subscription) {
     const tenant = await one<TenantRow>(
-      `SELECT * FROM tenants WHERE stripe_subscription_id = ?`,
+      `SELECT * FROM tenants WHERE ${subscriptionColumn} = ?`,
       [subscription],
     );
     if (tenant) return tenant;
@@ -89,9 +115,12 @@ export async function resolveTenantForStripeObject(
  * writes the final state that Stripe reports, so a replay converges to the same
  * values (the route also de-duplicates by event id).
  */
-export async function processStripeEvent(event: StripeWebhookEvent): Promise<void> {
+export async function processStripeEvent(
+  event: StripeWebhookEvent,
+  mode: StripeMode = "live",
+): Promise<void> {
   const object = event.data?.object ?? {};
-  const tenant = await resolveTenantForStripeObject(object);
+  const tenant = await resolveTenantForStripeObject(object, mode);
   if (!tenant) return;
 
   switch (event.type) {
@@ -99,7 +128,7 @@ export async function processStripeEvent(event: StripeWebhookEvent): Promise<voi
       if (object.mode === "setup") {
         await updateTenant(tenant.id, {
           subscription_status: "verified",
-          ...(object.customer ? { stripe_customer_id: object.customer } : {}),
+          ...stripeIdPatch(mode, { customer: object.customer }),
         });
         await audit({
           tenantId: tenant.id,
@@ -124,8 +153,7 @@ export async function processStripeEvent(event: StripeWebhookEvent): Promise<voi
         await updateTenant(tenant.id, {
           plan_id: plan.id,
           subscription_status: "active",
-          ...(object.customer ? { stripe_customer_id: object.customer } : {}),
-          ...(object.subscription ? { stripe_subscription_id: object.subscription } : {}),
+          ...stripeIdPatch(mode, { customer: object.customer, subscription: object.subscription }),
           ...(periodEndOf(object) ? { current_period_end: periodEndOf(object)! } : {}),
         });
         await audit({
@@ -148,8 +176,7 @@ export async function processStripeEvent(event: StripeWebhookEvent): Promise<voi
       await updateTenant(tenant.id, {
         subscription_status: status,
         ...(revoked ? { plan_id: "free" } : plan ? { plan_id: plan.id } : {}),
-        ...(object.customer ? { stripe_customer_id: object.customer } : {}),
-        ...(object.id ? { stripe_subscription_id: object.id } : {}),
+        ...stripeIdPatch(mode, { customer: object.customer, subscription: object.id }),
         ...(periodEndOf(object) ? { current_period_end: periodEndOf(object)! } : {}),
       });
       if (revoked) {
@@ -168,8 +195,7 @@ export async function processStripeEvent(event: StripeWebhookEvent): Promise<voi
       await updateTenant(tenant.id, {
         plan_id: "free",
         subscription_status: "canceled",
-        stripe_subscription_id: null,
-        ...(object.customer ? { stripe_customer_id: object.customer } : {}),
+        ...stripeIdPatch(mode, { customer: object.customer, subscription: null }),
       });
       await audit({
         tenantId: tenant.id,

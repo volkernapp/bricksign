@@ -80,6 +80,25 @@ export async function stripeConfig(): Promise<StripeConfig> {
 }
 
 /**
+ * Ids de Stripe del modo activo. Live usa las columnas históricas y Test las
+ * suyas: una prueba nunca reutiliza ni pisa un cliente o una suscripción real.
+ */
+export function tenantStripeIds(
+  tenant: TenantRow,
+  mode: StripeMode,
+): { customerId: string | null; subscriptionId: string | null } {
+  return mode === "test"
+    ? {
+        customerId: tenant.stripe_test_customer_id ?? null,
+        subscriptionId: tenant.stripe_test_subscription_id ?? null,
+      }
+    : {
+        customerId: tenant.stripe_customer_id ?? null,
+        subscriptionId: tenant.stripe_subscription_id ?? null,
+      };
+}
+
+/**
  * Motivo por el que no se puede cobrar, o `null` si todo está listo. Los cuatro
  * caminos de facturación comparten este mensaje para no repetir el diagnóstico.
  */
@@ -104,8 +123,10 @@ let stripeProbe: { key: string; status: "ready" | "invalid"; at: number } | null
  * "unset" = no hay clave; "invalid" = Stripe la rechaza o no se pudo comprobar
  * (red caída, límite de peticiones o error del proveedor).
  */
-export async function stripeKeyStatus(): Promise<"ready" | "invalid" | "unset"> {
-  const { secretKey } = await stripeConfig();
+export async function stripeKeyStatus(
+  config?: StripeConfig,
+): Promise<"ready" | "invalid" | "unset"> {
+  const { secretKey } = config ?? (await stripeConfig());
   if (!secretKey) return "unset";
   const now = Date.now();
   if (stripeProbe && stripeProbe.key === secretKey && now - stripeProbe.at < STRIPE_PROBE_TTL_MS) {
@@ -120,6 +141,24 @@ export async function stripeKeyStatus(): Promise<"ready" | "invalid" | "unset"> 
     // Un fallo de red no debe tumbar /api/health ni quedarse cacheado un minuto.
     return "invalid";
   }
+}
+
+/**
+ * Lo que publica /api/health de Stripe. `stripe` valida la clave secreta del
+ * modo activo; `stripe_mode` dice con cuál se cobra y `stripe_webhook` separa
+ * "todo listo" de "la clave sirve, pero los pagos no activarían el plan".
+ */
+export async function stripeHealth(): Promise<{
+  stripe: "ready" | "invalid" | "unset";
+  stripe_mode: StripeMode;
+  stripe_webhook: "ready" | "missing";
+}> {
+  const config = await stripeConfig();
+  return {
+    stripe: await stripeKeyStatus(config),
+    stripe_mode: config.mode,
+    stripe_webhook: config.webhookConfigured ? "ready" : "missing",
+  };
 }
 
 type FormValue = string | number | boolean | undefined | null;
@@ -192,6 +231,7 @@ export async function createSubscriptionCheckout(input: {
   const blocked = stripeBlockReason(config);
   if (blocked) return { ok: false, error: blocked };
 
+  const ids = tenantStripeIds(input.tenant, config.mode);
   const isFree = input.plan.price_cents === 0;
   const successUrl = `${input.origin}/app/plan?checkout=ok&plan=${input.plan.id}`;
   const cancelUrl = `${input.origin}/app/plan?checkout=cancel`;
@@ -205,10 +245,11 @@ export async function createSubscriptionCheckout(input: {
     "metadata[tenant_id]": input.tenant.id,
     "metadata[plan_id]": input.plan.id,
     // Stripe rejects `customer` together with `customer_email`, so the stored
-    // customer wins and its address is refreshed for Stripe Tax.
-    ...(input.tenant.stripe_customer_id
+    // customer wins and its address is refreshed for Stripe Tax. Solo el del
+    // modo activo: un cus_ de Live no existe en la API de prueba.
+    ...(ids.customerId
       ? {
-          customer: input.tenant.stripe_customer_id,
+          customer: ids.customerId,
           "customer_update[address]": "auto",
           "customer_update[name]": "auto",
         }
@@ -260,11 +301,12 @@ export async function createBillingPortalSession(
   const config = await stripeConfig();
   const blocked = stripeBlockReason(config);
   if (blocked) return { ok: false, error: blocked };
-  if (!tenant.stripe_customer_id) {
+  const ids = tenantStripeIds(tenant, config.mode);
+  if (!ids.customerId) {
     return { ok: false, error: "Todavía no hay una suscripción de pago asociada a este espacio." };
   }
   const result = await stripeRequest<{ url?: string }>(config.secretKey, "/billing_portal/sessions", {
-    customer: tenant.stripe_customer_id,
+    customer: ids.customerId,
     return_url: `${origin}/app/plan`,
   });
   if (!result.ok || !result.data?.url) {
@@ -275,21 +317,25 @@ export async function createBillingPortalSession(
 
 /**
  * Reuses (or creates) the Stripe Price that matches the plan's current amount,
- * currency and interval. The id is cached in `plans.stripe_price_id`; if the
- * price is edited in superadmin, a new Price is created so invoices stay right.
+ * currency and interval. El id se cachea por modo (`stripe_price_id` en Live,
+ * `stripe_test_price_id` en Test) para que una prueba no pise el precio real;
+ * si el importe cambia en superadmin se crea otro Price y la factura cuadra.
  */
 async function ensureStripePrice(
   secretKey: string,
   plan: Plan,
+  mode: StripeMode,
 ): Promise<{ ok: boolean; priceId?: string; error?: string }> {
-  if (plan.stripe_price_id) {
+  const priceColumn = mode === "test" ? "stripe_test_price_id" : "stripe_price_id";
+  const cachedPriceId = mode === "test" ? plan.stripe_test_price_id : plan.stripe_price_id;
+  if (cachedPriceId) {
     const current = await stripeRequest<{
       id?: string;
       unit_amount?: number | null;
       currency?: string;
       active?: boolean;
       recurring?: { interval?: string };
-    }>(secretKey, `/prices/${plan.stripe_price_id}`, {}, "GET");
+    }>(secretKey, `/prices/${cachedPriceId}`, {}, "GET");
     if (
       current.ok &&
       current.data?.id &&
@@ -313,7 +359,7 @@ async function ensureStripePrice(
   if (!created.ok || !created.data?.id) {
     return { ok: false, error: created.error ?? "No se pudo crear el precio en Stripe." };
   }
-  await run(`UPDATE plans SET stripe_price_id = ? WHERE id = ?`, [created.data.id, plan.id]);
+  await run(`UPDATE plans SET ${priceColumn} = ? WHERE id = ?`, [created.data.id, plan.id]);
   return { ok: true, priceId: created.data.id };
 }
 
@@ -335,14 +381,16 @@ export async function changeSubscriptionPlan(input: {
   const config = await stripeConfig();
   const blocked = stripeBlockReason(config);
   if (blocked) return { ok: false, error: blocked };
-  if (!input.tenant.stripe_subscription_id) {
+  // Solo la suscripción del modo activo: la de Live no existe en la API de prueba.
+  const ids = tenantStripeIds(input.tenant, config.mode);
+  if (!ids.subscriptionId) {
     return { ok: false, error: "Este espacio no tiene una suscripción de pago activa." };
   }
   if (input.plan.price_cents === 0) {
     return cancelSubscriptionAtPeriodEnd(input.tenant);
   }
 
-  const price = await ensureStripePrice(config.secretKey, input.plan);
+  const price = await ensureStripePrice(config.secretKey, input.plan, config.mode);
   if (!price.ok || !price.priceId) {
     return { ok: false, error: price.error ?? "No se pudo preparar el precio del plan." };
   }
@@ -350,7 +398,7 @@ export async function changeSubscriptionPlan(input: {
   const current = await stripeRequest<{
     id?: string;
     items?: { data?: Array<{ id?: string }> };
-  }>(config.secretKey, `/subscriptions/${input.tenant.stripe_subscription_id}`, {}, "GET");
+  }>(config.secretKey, `/subscriptions/${ids.subscriptionId}`, {}, "GET");
   const itemId = current.data?.items?.data?.[0]?.id;
   if (!current.ok || !itemId) {
     return { ok: false, error: current.error ?? "No se pudo leer la suscripción actual." };
@@ -358,7 +406,7 @@ export async function changeSubscriptionPlan(input: {
 
   const updated = await stripeRequest<{ id?: string }>(
     config.secretKey,
-    `/subscriptions/${input.tenant.stripe_subscription_id}`,
+    `/subscriptions/${ids.subscriptionId}`,
     {
       "items[0][id]": itemId,
       "items[0][price]": price.priceId,
@@ -383,12 +431,13 @@ export async function cancelSubscriptionAtPeriodEnd(tenant: TenantRow): Promise<
   const config = await stripeConfig();
   const blocked = stripeBlockReason(config);
   if (blocked) return { ok: false, error: blocked };
-  if (!tenant.stripe_subscription_id) {
+  const ids = tenantStripeIds(tenant, config.mode);
+  if (!ids.subscriptionId) {
     return { ok: false, error: "Este espacio no tiene una suscripción de pago activa." };
   }
   const result = await stripeRequest<{ id?: string }>(
     config.secretKey,
-    `/subscriptions/${tenant.stripe_subscription_id}`,
+    `/subscriptions/${ids.subscriptionId}`,
     { cancel_at_period_end: true },
   );
   if (!result.ok) {

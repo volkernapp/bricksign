@@ -10,6 +10,7 @@ import {
   claimWebhookEvent,
   createSubscriptionCheckout,
   stripeConfig,
+  stripeHealth,
   stripeKeyStatus,
 } from "../lib/stripe";
 import {
@@ -100,7 +101,17 @@ test("la salud comprueba la clave de Stripe con una llamada de solo lectura", as
   await saveIntegration("stripe", {}, "test", false);
   assert.equal(await stripeKeyStatus(), "unset");
 
-  await saveIntegration("stripe", { secret_key: "sk_test_salud" }, "test", true);
+  // Lo que /api/health publica de Stripe: la clave, el modo y el webhook. Con
+  // la integración desactivada no queda ningún secreto, tampoco el webhook.
+  let health = await stripeHealth();
+  assert.deepEqual(health, { stripe: "unset", stripe_mode: "live", stripe_webhook: "missing" });
+
+  await saveIntegration(
+    "stripe",
+    { secret_key: "sk_test_salud", webhook_secret: "whsec_salud" },
+    "test",
+    true,
+  );
   stubStripe(() => ({ object: "balance", available: [] }));
   try {
     assert.equal(await stripeKeyStatus(), "ready");
@@ -112,6 +123,13 @@ test("la salud comprueba la clave de Stripe con una llamada de solo lectura", as
     // Segunda visita dentro del minuto: responde el resultado guardado.
     assert.equal(await stripeKeyStatus(), "ready");
     assert.equal(calls.length, 1, "la caché evita otra petición a Stripe");
+
+    // La salud añade el modo y el webhook sin volver a llamar a Stripe.
+    health = await stripeHealth();
+    assert.equal(health.stripe, "ready");
+    assert.equal(health.stripe_mode, "live", "sin elección guardada se cobra con Live");
+    assert.equal(health.stripe_webhook, "ready");
+    assert.equal(calls.length, 1, "consultar la salud no añade otra petición");
   } finally {
     restoreFetch();
   }

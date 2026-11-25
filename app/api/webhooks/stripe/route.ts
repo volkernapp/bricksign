@@ -42,7 +42,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    await processStripeEvent(event);
+    await processStripeEvent(event, config.mode);
   } catch (error) {
     // Give the event back so Stripe's retry can process it.
     await releaseWebhookEvent(event.id).catch(() => undefined);

@@ -16,6 +16,8 @@ export interface Plan {
   allowed_types: string;
   features: string;
   stripe_price_id: string | null;
+  /** Price de Stripe del modo de prueba, para no pisar el de Live. */
+  stripe_test_price_id: string | null;
   active: number;
   position: number;
   cost_note: string | null;
