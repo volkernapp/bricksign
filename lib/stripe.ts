@@ -161,6 +161,69 @@ export async function stripeHealth(): Promise<{
   };
 }
 
+export interface StripeTaxDiagnosis {
+  /** `null` cuando Stripe no respondió o rechazó la consulta. */
+  taxStatus: "active" | "pending" | "inactive" | null;
+  /** Registro fiscal español vigente o programado (uno caducado no cuenta). */
+  spainRegistered: boolean;
+  error?: string;
+}
+
+/** Tope de espera: /sadmin/integraciones no puede colgarse por Stripe. */
+const TAX_DIAGNOSIS_TIMEOUT_MS = 3000;
+
+/**
+ * Diagnóstico de Stripe Tax para superadmin: lee los ajustes y el registro
+ * fiscal español del modo activo. Sin ese registro Stripe Tax no calcula el IVA
+ * de un cliente español y el checkout lo deja a 0,00 €. Es solo lectura y nunca
+ * lanza: si Stripe falla o tarda, la página sigue cargando sin esos datos.
+ */
+export async function stripeTaxDiagnosis(config?: StripeConfig): Promise<StripeTaxDiagnosis> {
+  const current = config ?? (await stripeConfig());
+  const unavailable: StripeTaxDiagnosis = { taxStatus: null, spainRegistered: false };
+  if (!current.secretKey) {
+    return { ...unavailable, error: "Falta la clave secreta del modo activo." };
+  }
+  const signal = AbortSignal.timeout(TAX_DIAGNOSIS_TIMEOUT_MS);
+  try {
+    const [settings, registrations] = await Promise.all([
+      stripeRequest<{ status?: string }>(current.secretKey, "/tax/settings", {}, "GET", signal),
+      // Sin `limit` Stripe pagina de diez en diez: se pide la lista entera para
+      // no confundir una página corta con la ausencia del registro español.
+      stripeRequest<{ data?: Array<{ country?: string; status?: string }> }>(
+        current.secretKey,
+        "/tax/registrations?limit=100",
+        {},
+        "GET",
+        signal,
+      ),
+    ]);
+    if (!settings.ok || !registrations.ok) {
+      return {
+        ...unavailable,
+        error:
+          settings.error ?? registrations.error ?? "Stripe no devolvió la configuración fiscal.",
+      };
+    }
+    const rawStatus = settings.data?.status;
+    return {
+      taxStatus:
+        rawStatus === "active" || rawStatus === "pending" || rawStatus === "inactive"
+          ? rawStatus
+          : null,
+      spainRegistered: (registrations.data?.data ?? []).some(
+        (row) => row.country?.toUpperCase() === "ES" && row.status !== "expired",
+      ),
+    };
+  } catch {
+    // Red caída o tiempo agotado: el diagnóstico es informativo, no bloqueante.
+    return {
+      ...unavailable,
+      error: `Stripe no respondió en ${TAX_DIAGNOSIS_TIMEOUT_MS / 1000} s.`,
+    };
+  }
+}
+
 type FormValue = string | number | boolean | undefined | null;
 interface FormRecord {
   [key: string]: FormValue | FormRecord;
@@ -185,6 +248,7 @@ async function stripeRequest<T>(
   path: string,
   form: FormRecord = {},
   method: "GET" | "POST" = "POST",
+  signal?: AbortSignal,
 ): Promise<{ ok: boolean; data?: T; error?: string }> {
   const response = await fetch(`https://api.stripe.com/v1${path}`, {
     method,
@@ -193,6 +257,7 @@ async function stripeRequest<T>(
       ...(method === "POST" ? { "Content-Type": "application/x-www-form-urlencoded" } : {}),
     },
     ...(method === "POST" ? { body: encodeForm(form).join("&") } : {}),
+    ...(signal ? { signal } : {}),
   });
   const json = (await response.json().catch(() => ({}))) as {
     error?: { message?: string };
@@ -269,6 +334,9 @@ export async function createSubscriptionCheckout(input: {
   base["line_items[0][price_data][recurring][interval]"] = interval;
   base["line_items[0][price_data][product_data][name]"] = `BrickSign ${input.plan.name}`;
   base["line_items[0][price_data][product_data][description]"] = input.plan.tagline ?? "";
+  // Código fiscal explícito de servicio electrónico (SaaS): así el IVA no
+  // depende del código preset del dashboard de Stripe.
+  base["line_items[0][price_data][product_data][tax_code]"] = "txcd_10103001";
   // Prices are net: Stripe Tax adds the VAT of the customer's country.
   base["line_items[0][price_data][tax_behavior]"] = "exclusive";
   base["metadata[billing_interval]"] = interval;

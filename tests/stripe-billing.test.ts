@@ -12,6 +12,7 @@ import {
   stripeConfig,
   stripeHealth,
   stripeKeyStatus,
+  stripeTaxDiagnosis,
 } from "../lib/stripe";
 import {
   processStripeEvent,
@@ -170,6 +171,11 @@ test("el checkout de un plan de pago aplica Stripe Tax con precios netos", async
     assert.equal(form.get("automatic_tax[enabled]"), "true");
     assert.equal(form.get("billing_address_collection"), "required");
     assert.equal(form.get("line_items[0][price_data][tax_behavior]"), "exclusive");
+    assert.equal(
+      form.get("line_items[0][price_data][product_data][tax_code]"),
+      "txcd_10103001",
+      "código fiscal de SaaS explícito para Stripe Tax",
+    );
     assert.equal(form.get("line_items[0][price_data][unit_amount]"), "1900");
   } finally {
     restoreFetch();
@@ -198,6 +204,62 @@ test("el pago anual cobra diez meses y regala dos", async () => {
     assert.equal(form.get("line_items[0][price_data][tax_behavior]"), "exclusive");
     assert.equal(form.get("metadata[billing_interval]"), "year");
     assert.equal(form.get("subscription_data[metadata][billing_interval]"), "year");
+  } finally {
+    restoreFetch();
+  }
+});
+
+test("el diagnóstico fiscal detecta el registro en España sin escribir nada", async () => {
+  await saveIntegration(
+    "stripe",
+    { secret_key: "sk_live_fiscal", webhook_secret: "whsec_live_fiscal" },
+    "test",
+    true,
+  );
+  let registrations: Array<Record<string, string>> = [];
+  stubStripe((call) => {
+    if (call.url.endsWith("/tax/settings")) return { object: "tax.settings", status: "active" };
+    if (call.url.includes("/tax/registrations")) return { object: "list", data: registrations };
+    throw new Error(`Llamada inesperada a Stripe: ${call.method} ${call.url}`);
+  });
+
+  try {
+    // Sin registros: hay ajustes, pero el IVA español se queda a 0,00 €.
+    const empty = await stripeTaxDiagnosis();
+    assert.equal(empty.taxStatus, "active");
+    assert.equal(empty.spainRegistered, false);
+    assert.equal(empty.error, undefined);
+    assert.ok(
+      calls.every((call) => call.method === "GET"),
+      "el diagnóstico solo lee: no debe activar ni crear registros",
+    );
+
+    // Un registro español cuenta mientras no esté caducado.
+    registrations = [{ country: "es", status: "scheduled" }];
+    assert.equal((await stripeTaxDiagnosis()).spainRegistered, true);
+    registrations = [{ country: "ES", status: "expired" }];
+    assert.equal((await stripeTaxDiagnosis()).spainRegistered, false);
+  } finally {
+    restoreFetch();
+  }
+});
+
+test("el diagnóstico fiscal no bloquea la página si Stripe falla", async () => {
+  await saveIntegration(
+    "stripe",
+    { secret_key: "sk_live_fiscal", webhook_secret: "whsec_live_fiscal" },
+    "test",
+    true,
+  );
+  globalThis.fetch = (async () => {
+    throw new Error("ECONNRESET");
+  }) as typeof fetch;
+
+  try {
+    const result = await stripeTaxDiagnosis();
+    assert.equal(result.taxStatus, null);
+    assert.equal(result.spainRegistered, false);
+    assert.match(result.error ?? "", /no respondió/);
   } finally {
     restoreFetch();
   }

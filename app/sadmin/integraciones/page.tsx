@@ -6,7 +6,7 @@ import { requireSuperadmin } from "@/lib/auth";
 import { getAppOrigin } from "@/lib/env";
 import { encryptionKeySource, listIntegrations } from "@/lib/integrations";
 import { mailjetConfig } from "@/lib/mailjet";
-import { stripeConfig } from "@/lib/stripe";
+import { stripeConfig, stripeTaxDiagnosis } from "@/lib/stripe";
 
 import { saveIntegrationAction, saveStripeModeAction } from "../actions";
 
@@ -18,6 +18,12 @@ const CLOUDFLARE_FIELDS = [
   { name: "account_id", label: "Account ID", secret: true },
   { name: "api_token", label: "API token (D1:Edit)", secret: true },
 ];
+
+const TAX_STATUS_LABELS: Record<string, string> = {
+  active: "activo",
+  pending: "pendiente",
+  inactive: "inactivo",
+};
 
 export default async function IntegracionesPage({
   searchParams,
@@ -32,6 +38,11 @@ export default async function IntegracionesPage({
   const stripe = await stripeConfig();
   const origin = await getAppOrigin();
   const keySource = await encryptionKeySource();
+  // Nunca lanza y espera como mucho tres segundos: la página carga igual.
+  const tax = await stripeTaxDiagnosis(stripe);
+  const taxReady = tax.taxStatus === "active" && tax.spainRegistered;
+  const modeLabel = stripe.mode === "test" ? "Test" : "Producción";
+  const taxStatusLabel = TAX_STATUS_LABELS[tax.taxStatus ?? ""] ?? "desconocido";
 
   return (
     <>
@@ -124,6 +135,58 @@ export default async function IntegracionesPage({
               .
             </p>
           </form>
+
+          <hr className="divider" />
+          <div className="row-between">
+            <span className="small muted">Stripe Tax · IVA en modo {modeLabel}</span>
+            <Badge tone={tax.error ? "warn" : taxReady ? "ok" : "danger"}>
+              {tax.error ? "Sin datos" : taxReady ? "Listo" : "Revisar"}
+            </Badge>
+          </div>
+
+          {tax.error ? (
+            <div style={{ marginTop: 8 }}>
+              <Notice tone="warn" title="No se pudo consultar Stripe Tax">
+                {tax.error}
+              </Notice>
+            </div>
+          ) : (
+            <>
+              <div className="stack-sm" style={{ marginTop: 8 }}>
+                <div className="row-between">
+                  <span className="small muted">Impuestos automáticos</span>
+                  <span className="small strong">{taxStatusLabel}</span>
+                </div>
+                <div className="row-between">
+                  <span className="small muted">Registro fiscal en España</span>
+                  <span className="small strong">{tax.spainRegistered ? "Presente" : "Ausente"}</span>
+                </div>
+              </div>
+              {taxReady ? (
+                <div style={{ marginTop: 8 }}>
+                  <Notice tone="ok">
+                    Stripe Tax está activo y hay registro en España: a un cliente con dirección española el
+                    checkout le sumará el 21 % de IVA sobre el importe neto.
+                  </Notice>
+                </div>
+              ) : tax.taxStatus !== "active" ? (
+                <div style={{ marginTop: 8 }}>
+                  <Notice tone="danger" title="Stripe Tax no está activo">
+                    En modo {modeLabel} Stripe Tax está {taxStatusLabel}: no calcula el IVA aunque el importe sea
+                    neto. Actívalo en Stripe → Tax → Settings, en el mismo modo.
+                  </Notice>
+                </div>
+              ) : (
+                <div style={{ marginTop: 8 }}>
+                  <Notice tone="danger" title="Sin registro fiscal en España">
+                    En modo {modeLabel} no hay registro en España, así que un cliente con dirección española
+                    pagará <strong>0,00 € de IVA</strong>. Añádelo en Stripe → Tax → Registrations, en el mismo
+                    modo, y vuelve a comprobar el checkout.
+                  </Notice>
+                </div>
+              )}
+            </>
+          )}
         </Card>
 
         <Card
