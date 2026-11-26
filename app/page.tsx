@@ -549,6 +549,16 @@ Authorization: Bearer bs_live_…
             BrickSign by Volkern
           </a>
         </div>
+        <div className="container" style={{ marginTop: 18 }}>
+          <iframe
+            title="Stripe Climate: aportamos el 1 % de nuestras ventas a la reducción de CO₂"
+            width={420}
+            height={38}
+            style={{ border: 0, maxWidth: "100%" }}
+            src="https://climate.stripe.com/badge/9Yd3kE?theme=light&size=small&locale=es-ES"
+            loading="lazy"
+          />
+        </div>
       </footer>
     </>
   );
