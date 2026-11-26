@@ -7,6 +7,9 @@ import type { TenantRow } from "./tenants";
 
 export type StripeMode = "test" | "live";
 
+/** Código fiscal de servicio electrónico (SaaS) que Stripe Tax necesita. */
+const SAAS_TAX_CODE = "txcd_10103001";
+
 const STRIPE_MODE_KEY = "stripe_mode";
 
 type StripeSecretName =
@@ -336,7 +339,7 @@ export async function createSubscriptionCheckout(input: {
   base["line_items[0][price_data][product_data][description]"] = input.plan.tagline ?? "";
   // Código fiscal explícito de servicio electrónico (SaaS): así el IVA no
   // depende del código preset del dashboard de Stripe.
-  base["line_items[0][price_data][product_data][tax_code]"] = "txcd_10103001";
+  base["line_items[0][price_data][product_data][tax_code]"] = SAAS_TAX_CODE;
   // Prices are net: Stripe Tax adds the VAT of the customer's country.
   base["line_items[0][price_data][tax_behavior]"] = "exclusive";
   base["metadata[billing_interval]"] = interval;
@@ -411,6 +414,8 @@ async function ensureStripePrice(
         : plan.stripe_price_id;
   const amount = planAmountCents(plan, interval);
   if (cachedPriceId) {
+    // El código fiscal vive en el producto, no en el Price: se expande para
+    // poder comprobarlo sin una segunda petición.
     const current = await stripeRequest<{
       id?: string;
       unit_amount?: number | null;
@@ -418,7 +423,9 @@ async function ensureStripePrice(
       active?: boolean;
       tax_behavior?: string;
       recurring?: { interval?: string };
-    }>(secretKey, `/prices/${cachedPriceId}`, {}, "GET");
+      product?: string | { id?: string; tax_code?: string | null };
+    }>(secretKey, `/prices/${cachedPriceId}?expand[]=product`, {}, "GET");
+    const product = typeof current.data?.product === "object" ? current.data.product : undefined;
     if (
       current.ok &&
       current.data?.id &&
@@ -427,6 +434,11 @@ async function ensureStripePrice(
       current.data.recurring?.interval === interval &&
       // Un Price sin IVA exclusivo cobraría sin IVA: se recrea en vez de reusarlo.
       current.data.tax_behavior === "exclusive" &&
+      // Sin el código de SaaS, Stripe Tax vuelve a depender del preset fiscal
+      // del dashboard: se recrea el Price (mismo importe) en vez de arriesgar
+      // una factura sin IVA. El Price viejo no se archiva: las suscripciones
+      // que ya lo usan siguen renovando con él sin cambios.
+      product?.tax_code === SAAS_TAX_CODE &&
       current.data.active !== false
     ) {
       return { ok: true, priceId: current.data.id };
@@ -438,6 +450,9 @@ async function ensureStripePrice(
     unit_amount: amount,
     "recurring[interval]": interval,
     "product_data[name]": `BrickSign ${plan.name}`,
+    // Código fiscal explícito de servicio electrónico (SaaS): el Price también
+    // lo lleva, para no depender del preset del dashboard si se crea al vuelo.
+    "product_data[tax_code]": SAAS_TAX_CODE,
     // Net price: Stripe Tax adds VAT on the invoice.
     tax_behavior: "exclusive",
   });

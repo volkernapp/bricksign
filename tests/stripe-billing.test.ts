@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { one } from "../lib/db";
+import { one, run } from "../lib/db";
 import { saveIntegration } from "../lib/integrations";
 import { getPlan, planAmountCents } from "../lib/plans";
 import {
@@ -311,6 +311,11 @@ test("cambiar de plan actualiza la suscripción con prorrateo, sin abrir otra", 
 
     const price = calls.find((call) => call.url.endsWith("/prices"));
     assert.equal(formOf(price!).get("tax_behavior"), "exclusive");
+    assert.equal(
+      formOf(price!).get("product_data[tax_code]"),
+      "txcd_10103001",
+      "el Price creado al vuelo también lleva el código fiscal de SaaS",
+    );
     assert.equal(formOf(price!).get("unit_amount"), "4900");
 
     const update = calls.find(
@@ -359,6 +364,7 @@ test("cambiar solo el periodo pasa la misma suscripción a anual", async () => {
     const price = calls.find((call) => call.url.endsWith("/prices"));
     assert.equal(formOf(price!).get("unit_amount"), "19000");
     assert.equal(formOf(price!).get("recurring[interval]"), "year");
+    assert.equal(formOf(price!).get("product_data[tax_code]"), "txcd_10103001");
 
     const update = calls.find(
       (call) => call.url.endsWith("/subscriptions/sub_periodo") && call.method === "POST",
@@ -370,6 +376,88 @@ test("cambiar solo el periodo pasa la misma suscripción a anual", async () => {
       ["premium"],
     );
     assert.equal(cached?.stripe_yearly_price_id, "price_premium_anual");
+  } finally {
+    restoreFetch();
+  }
+});
+
+test("un Price cacheado sin código fiscal se recrea en vez de cobrarse sin IVA", async () => {
+  const tenant = await paidTenant("precio_fiscal");
+  await run(`UPDATE plans SET stripe_price_id = ? WHERE id = ?`, ["price_premium_viejo", "premium"]);
+  const plan = (await getPlan("premium"))!;
+
+  // El Price viejo coincide en importe, moneda y periodo, pero su producto no
+  // lleva el código de SaaS: sin él Stripe Tax depende del preset del dashboard.
+  let productTaxCode: string | null = null;
+  stubStripe((call) => {
+    for (const id of ["price_premium_viejo", "price_premium_fiscal"]) {
+      if (call.url.includes(`/prices/${id}`) && call.method === "GET") {
+        return {
+          id,
+          unit_amount: 1900,
+          currency: "eur",
+          recurring: { interval: "month" },
+          tax_behavior: "exclusive",
+          active: true,
+          product: { id: `prod_${id}`, tax_code: productTaxCode },
+        };
+      }
+    }
+    if (call.url.endsWith("/prices")) return { id: "price_premium_fiscal" };
+    if (call.url.endsWith("/subscriptions/sub_precio_fiscal") && call.method === "GET") {
+      return { id: "sub_precio_fiscal", items: { data: [{ id: "si_precio_fiscal" }] } };
+    }
+    if (call.url.endsWith("/subscriptions/sub_precio_fiscal") && call.method === "POST") {
+      return { id: "sub_precio_fiscal", status: "active" };
+    }
+    throw new Error(`Llamada inesperada a Stripe: ${call.method} ${call.url}`);
+  });
+
+  try {
+    const changed = await changeSubscriptionPlan({ tenant, plan });
+    assert.equal(changed.ok, true);
+    assert.ok(
+      calls.some(
+        (call) => call.method === "GET" && call.url.includes("/prices/price_premium_viejo?expand[]=product"),
+      ),
+      "comprueba el código fiscal del producto antes de reutilizar el Price",
+    );
+
+    const created = calls.filter((call) => call.url.endsWith("/prices"));
+    assert.equal(created.length, 1, "un Price nuevo con el código fiscal");
+    assert.equal(formOf(created[0]).get("product_data[tax_code]"), "txcd_10103001");
+    assert.equal(
+      formOf(created[0]).get("unit_amount"),
+      "1900",
+      "mismo importe: recrear el Price no cambia lo que paga el cliente",
+    );
+
+    const update = calls.find(
+      (call) => call.url.endsWith("/subscriptions/sub_precio_fiscal") && call.method === "POST",
+    );
+    assert.equal(formOf(update!).get("items[0][price]"), "price_premium_fiscal");
+
+    const cached = await one<{ stripe_price_id: string | null }>(
+      `SELECT stripe_price_id FROM plans WHERE id = ?`,
+      ["premium"],
+    );
+    assert.equal(cached?.stripe_price_id, "price_premium_fiscal", "el Price nuevo queda cacheado");
+
+    // Con el código ya en el producto no se crea otro Price: se reutiliza.
+    productTaxCode = "txcd_10103001";
+    const again = await changeSubscriptionPlan({ tenant, plan: (await getPlan("premium"))! });
+    assert.equal(again.ok, true);
+    assert.equal(
+      calls.filter((call) => call.url.endsWith("/prices"))
+        .length,
+      1,
+      "el Price ya corregido se reutiliza en vez de crear otro en cada cambio",
+    );
+    assert.equal(
+      calls.filter((call) => call.method === "DELETE").length,
+      0,
+      "el Price viejo no se archiva: las suscripciones que lo usan renuevan igual",
+    );
   } finally {
     restoreFetch();
   }
