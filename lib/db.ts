@@ -257,6 +257,11 @@ export async function ensureSchema(): Promise<void> {
       if (!hasTenantColumn("billing_interval")) {
         await addColumn("tenants", "billing_interval", "TEXT");
       }
+      // Activación manual del plan desde superadmin (cortesías, demos y
+      // cuentas piloto): quién la hizo, cuándo y por qué, para poder auditarla.
+      for (const column of ["plan_granted_at", "plan_granted_by", "plan_granted_note"]) {
+        if (!hasTenantColumn(column)) await addColumn("tenants", column, "TEXT");
+      }
 
       // The contract signing key now comes exclusively from Sites → Secrets.
       // Older builds kept an auto-generated copy in the database: drop it.

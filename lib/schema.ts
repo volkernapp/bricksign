@@ -58,6 +58,10 @@ CREATE TABLE IF NOT EXISTS tenants (
   subscription_status TEXT,
   current_period_end TEXT,
   billing_interval TEXT,
+  /* Activación manual desde superadmin: cortesías y cuentas piloto sin Stripe. */
+  plan_granted_at TEXT,
+  plan_granted_by TEXT,
+  plan_granted_note TEXT,
   contracts_month INTEGER NOT NULL DEFAULT 0,
   usage_period TEXT,
   created_at TEXT NOT NULL,

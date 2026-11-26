@@ -159,9 +159,10 @@ export async function updateTenantAdminAction(formData: FormData) {
   const tenant = await getTenant(id);
   if (!tenant) redirect("/sadmin/clientes?error=cliente");
 
+  // El plan no se toca aquí: solo lo cambia `activatePlanAction`, que deja
+  // motivo, fecha y responsable en la auditoría.
   await updateTenant(id, {
     name: String(formData.get("name") ?? tenant.name),
-    plan_id: String(formData.get("plan_id") ?? tenant.plan_id),
     status: String(formData.get("status") ?? tenant.status),
     brand_color: String(formData.get("brand_color") ?? tenant.brand_color),
     brand_accent: String(formData.get("brand_accent") ?? tenant.brand_accent),
@@ -173,10 +174,50 @@ export async function updateTenantAdminAction(formData: FormData) {
     action: "admin.client_updated",
     entity: "account",
     entityId: id,
-    meta: { plan: formData.get("plan_id"), status: formData.get("status") },
+    meta: { status: formData.get("status") },
   });
   revalidatePath(`/sadmin/clientes/${id}`);
   redirect(`/sadmin/clientes/${id}?ok=1`);
+}
+
+/**
+ * Activa o cambia el plan de un cliente sin pasar por Stripe: cortesías,
+ * demos y cuentas piloto. Deja fecha, responsable y motivo en el propio
+ * espacio y en la auditoría, para que la activación sea trazable.
+ *
+ * No toca `subscription_status` ni los datos de Stripe: el estado de cobro es
+ * cosa del webhook y, al quedar en NULL para una cuenta sin suscripción, el
+ * plan de cortesía no suma en el MRR. El estado del espacio (activo o
+ * suspendido) se sigue gestionando con su propio selector.
+ */
+export async function activatePlanAction(formData: FormData) {
+  const admin = await requireSuperadmin();
+  const id = String(formData.get("id") ?? "");
+  const planId = String(formData.get("plan_id") ?? "");
+  const note = String(formData.get("note") ?? "").trim().slice(0, 240);
+  const tenant = await getTenant(id);
+  if (!tenant) redirect("/sadmin/clientes?error=cliente");
+  const plan = await getPlan(planId);
+  if (!plan) redirect(`/sadmin/clientes/${id}?error=plan`);
+
+  await updateTenant(id, {
+    plan_id: plan.id,
+    plan_granted_at: nowIso(),
+    plan_granted_by: admin.email ?? admin.sub,
+    plan_granted_note: note || null,
+  });
+  await audit({
+    tenantId: id,
+    actorSub: admin.sub,
+    actorEmail: admin.email ?? null,
+    action: "admin.plan_activated",
+    entity: "account",
+    entityId: id,
+    meta: { plan: plan.id, previous_plan: tenant.plan_id, note: note || null },
+  });
+  revalidatePath(`/sadmin/clientes/${id}`);
+  revalidatePath("/sadmin/clientes");
+  redirect(`/sadmin/clientes/${id}?ok=plan`);
 }
 
 export async function provisionDedicatedAction(formData: FormData) {

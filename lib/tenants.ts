@@ -30,6 +30,10 @@ export interface TenantRow {
   current_period_end: string | null;
   /** "month" o "year"; NULL en los espacios anteriores al pago anual. */
   billing_interval: string | null;
+  /** Última activación manual de plan desde superadmin (NULL si nunca). */
+  plan_granted_at: string | null;
+  plan_granted_by: string | null;
+  plan_granted_note: string | null;
   contracts_month: number;
   usage_period: string | null;
   created_at: string;
@@ -226,6 +230,9 @@ export async function updateTenant(
       | "stripe_test_subscription_id"
       | "current_period_end"
       | "billing_interval"
+      | "plan_granted_at"
+      | "plan_granted_by"
+      | "plan_granted_note"
     >
   >,
 ): Promise<void> {
