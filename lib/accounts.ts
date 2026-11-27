@@ -277,6 +277,23 @@ export async function destroySession(token: string): Promise<void> {
   await run(`DELETE FROM auth_sessions WHERE token_hash = ?`, [await sha256Hex(token)]);
 }
 
+/**
+ * Cierra todas las sesiones de la cuenta menos la del token indicado. Se usa al
+ * cambiar la contraseña: un dispositivo perdido deja de tener acceso y el que
+ * hizo el cambio sigue dentro. Sin token se cierran todas.
+ */
+export async function destroyOtherSessions(userId: string, keepToken: string | null): Promise<void> {
+  await ensureSchema();
+  if (!keepToken) {
+    await run(`DELETE FROM auth_sessions WHERE user_id = ?`, [userId]);
+    return;
+  }
+  await run(`DELETE FROM auth_sessions WHERE user_id = ? AND token_hash <> ?`, [
+    userId,
+    await sha256Hex(keepToken),
+  ]);
+}
+
 async function codeHash(id: string, email: string, purpose: CodePurpose, code: string): Promise<string> {
   return sha256Hex(`${id}|${email}|${purpose}|${code}`);
 }

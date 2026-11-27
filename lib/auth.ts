@@ -6,6 +6,7 @@ import {
   SESSION_DAYS,
   accountForSessionToken,
   createSession,
+  destroyOtherSessions,
   destroySession,
   ensureFreebuffAccount,
 } from "./accounts";
@@ -107,6 +108,12 @@ export async function endSession(): Promise<void> {
     path: "/",
     maxAge: 0,
   });
+}
+
+/** Cierra las demás sesiones de la cuenta y mantiene viva la actual. */
+export async function endOtherSessions(userId: string): Promise<void> {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value ?? null;
+  await destroyOtherSessions(userId, token);
 }
 
 export interface TenantContext {
