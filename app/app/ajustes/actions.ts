@@ -94,7 +94,7 @@ export async function changePasswordAction(formData: FormData) {
   if (!valid) redirect(`${back}?error=actual`);
 
   await setPassword(user.sub, password);
-  // Si alguien tenía la contraseña, sus sesiones dejan de servir; la actual se conserva.
+  // Quien tuviera la contraseña anterior pierde su sesión; ésta sigue dentro.
   await endOtherSessions(user.sub);
   await audit({
     tenantId: tenant.id,

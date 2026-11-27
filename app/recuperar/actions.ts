@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 
 import {
   consumeCode,
+  destroyOtherSessions,
   findAccountByEmail,
   issueCode,
   markEmailVerified,
@@ -52,6 +53,10 @@ export async function resetPasswordAction(formData: FormData) {
 
   await setPassword(account.id, password);
   await markEmailVerified(account.id);
+  // Aquí no hay sesión que conservar (a este paso se llega sin entrar), así que
+  // un dispositivo perdido o una cuenta comprometida se quedan fuera: se cierran
+  // todas las sesiones antes de abrir la nueva.
+  await destroyOtherSessions(account.id, null);
   await startSession(account.id);
   redirect("/app");
 }
