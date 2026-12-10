@@ -202,15 +202,17 @@ export async function createDraft(input: {
   const type = getContractType(input.typeId);
   if (!type) return { ok: false, error: "Modelo de contrato no válido." };
 
+  // El plan y la cuota se comprueban antes de validar los campos: un modelo
+  // que el plan no incluye o una cuenta sin cuota no llega a la validación.
+  const used = await contractsThisMonth(input.tenant);
+  const limit = checkContractAllowed(input.plan, type.id, used);
+  if (!limit.ok) return { ok: false, error: limit.reason, code: limit.code };
+
   const values = withDefaultLanguage(normalizeValues(input.data));
   const validation = validateContract(type, values);
   if (!validation.valid) {
     return { ok: false, error: "Revisa los campos marcados en rojo.", errors: validation.errors };
   }
-
-  const used = await contractsThisMonth(input.tenant);
-  const limit = checkContractAllowed(input.plan, type.id, used);
-  if (!limit.ok) return { ok: false, error: limit.reason, code: limit.code };
 
   const id = newId("c");
   const db = tenantDb(input.tenant);
