@@ -25,6 +25,7 @@ export function PlatformKeyForm() {
           placeholder="Nombre de la integración (Volkern…)"
           style={{ flex: 1 }}
           autoComplete="off"
+          required
         />
         <SubmitButton className="btn btn-accent btn-sm" pendingLabel="Creando…">
           Crear clave

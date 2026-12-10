@@ -67,7 +67,6 @@ export async function createPlatformKeyAction(
 export async function revokePlatformKeyAction(formData: FormData) {
   const admin = await requireSuperadmin();
   const id = String(formData.get("id") ?? "");
-  if (!id) redirect("/sadmin/claves?error=clave");
   await revokePlatformKey(id);
   await audit({
     actorSub: admin.sub,

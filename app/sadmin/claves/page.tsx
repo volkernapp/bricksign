@@ -16,7 +16,7 @@ export const metadata = { title: "Claves de plataforma" };
 export default async function ClavesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ ok?: string; error?: string }>;
+  searchParams: Promise<{ ok?: string }>;
 }) {
   await requireSuperadmin();
   const params = await searchParams;
@@ -29,7 +29,7 @@ export default async function ClavesPage({
       <PageHeader
         eyebrow="Plataforma"
         title="Claves de plataforma"
-        description="Credencial de un integrador para llamar a /v1 en nombre de cualquier cuenta, sin depender del plan de cada una. Se guarda hasheada y solo se muestra al crearla."
+        description="Credencial de un integrador para llamar a /api/v1 en nombre de cualquier cuenta, sin depender del plan de cada una. Se guarda hasheada y solo se muestra al crearla."
       />
 
       {params.ok === "revoke" ? (
@@ -37,17 +37,12 @@ export default async function ClavesPage({
           <Notice tone="ok">Clave revocada. Deja de valer de inmediato.</Notice>
         </div>
       ) : null}
-      {params.error === "clave" ? (
-        <div style={{ marginBottom: 16 }}>
-          <Notice tone="danger">No se indicó la clave que hay que revocar.</Notice>
-        </div>
-      ) : null}
 
       <div className="grid-2" style={{ alignItems: "start" }}>
         <Card
           title="Claves"
           description={`Un máximo de ${MAX_ACTIVE_PLATFORM_KEYS} activas, para rotar sin cortar el servicio.`}
-          action={<Badge tone={active ? "ok" : "warn"}>{active} activas</Badge>}
+          action={<Badge tone={active ? "ok" : "neutral"}>{active} activas</Badge>}
         >
           <PlatformKeyForm />
 
@@ -97,17 +92,15 @@ export default async function ClavesPage({
           )}
         </Card>
 
-        <Card title="Cómo se usa" description="Se envía en la cabecera Authorization de cada llamada a /v1.">
-          <pre
-            className="mono"
-            style={{ margin: 0, fontSize: ".76rem", lineHeight: 1.6, background: "#fbf8f1", border: "1px solid var(--line)", borderRadius: 10, padding: 14, overflowX: "auto" }}
-          >
-{`curl ${origin}/v1/plans \\
-  -H "Authorization: Bearer ${PLATFORM_KEY_PREFIX}…"
-
-curl ${origin}/v1/accounts/{external_id}/entitlements \\
-  -H "Authorization: Bearer ${PLATFORM_KEY_PREFIX}…"`}
-          </pre>
+        <Card title="Cómo se usa" description="Se envía en la cabecera Authorization de cada llamada a /api/v1.">
+          <div className="stack-sm">
+            <code className="integration-key" style={{ display: "block", wordBreak: "break-all" }}>
+              {`curl ${origin}/api/v1/plans -H "Authorization: Bearer ${PLATFORM_KEY_PREFIX}…"`}
+            </code>
+            <code className="integration-key" style={{ display: "block", wordBreak: "break-all" }}>
+              {`curl ${origin}/api/v1/accounts/{external_id}/entitlements -H "Authorization: Bearer ${PLATFORM_KEY_PREFIX}…"`}
+            </code>
+          </div>
 
           <hr className="divider" />
 
@@ -121,8 +114,7 @@ curl ${origin}/v1/accounts/{external_id}/entitlements \\
           <hr className="divider" />
 
           <p className="small muted">
-            Cada llamada queda registrada con la cuenta que toca y la fecha, en la tabla de uso.
-            Revocar una clave no borra ese registro.
+            Cada llamada queda registrada con la cuenta y la fecha. Revocar una clave no borra ese registro.
           </p>
         </Card>
       </div>
