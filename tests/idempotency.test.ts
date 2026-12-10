@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { all, ensureSchema, run } from "../lib/db";
-import { claimIdempotency, completeIdempotency, IDEMPOTENCY_TTL_MS } from "../lib/idempotency";
+import {
+  claimIdempotency,
+  completeIdempotency,
+  IDEMPOTENCY_LEASE_MS,
+  IDEMPOTENCY_TTL_MS,
+} from "../lib/idempotency";
 import { useTestEnv } from "./helpers/fake-env";
 
 useTestEnv();
@@ -76,6 +81,20 @@ test("al guardar una clave nueva se borran las caducadas", async () => {
 
   const rows = await all<{ idem_key: string }>(`SELECT idem_key FROM idempotency_keys`);
   assert.deepEqual(rows.map((row) => row.idem_key), ["nueva"]);
+});
+
+test("una reserva huérfana se libera pasado el plazo corto", async () => {
+  await clear();
+  const t0 = Date.UTC(2026, 0, 1, 12, 0, 0);
+  const input = { scope: "s", key: "k", requestHash: "h" };
+
+  assert.equal((await claimIdempotency({ ...input, now: t0 })).kind, "new");
+  // El proceso muere sin guardar la respuesta: la clave queda en curso.
+  const during = await claimIdempotency({ ...input, now: t0 + IDEMPOTENCY_LEASE_MS - 1000 });
+  assert.equal(during.kind, "in_flight");
+
+  const after = await claimIdempotency({ ...input, now: t0 + IDEMPOTENCY_LEASE_MS + 1000 });
+  assert.equal(after.kind, "new", "pasado el plazo, la clave se libera");
 });
 
 test("una petición en curso no deja entrar a la segunda", async () => {

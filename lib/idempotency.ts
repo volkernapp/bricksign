@@ -11,6 +11,12 @@ import { ensureSchema, one, run, runResult } from "./db";
  */
 
 export const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
+/**
+ * Plazo de una reserva sin respuesta. Si el proceso muere entre la reserva y
+ * la respuesta, pasado este tiempo la clave se libera en vez de dar 409 hasta
+ * el día siguiente. Una creación de contrato tarda mucho menos.
+ */
+export const IDEMPOTENCY_LEASE_MS = 60 * 1000;
 
 export type IdempotencyClaim =
   | { kind: "new" }
@@ -61,7 +67,8 @@ export async function claimIdempotency(input: {
   );
   if (!row) return { kind: "new" };
 
-  if (Date.parse(row.created_at) + IDEMPOTENCY_TTL_MS <= now) {
+  /** Suelta la fila vieja y prueba a quedarse con la clave. */
+  const recycle = async (): Promise<IdempotencyClaim> => {
     await run(
       `DELETE FROM idempotency_keys WHERE scope = ? AND idem_key = ? AND created_at = ?`,
       [input.scope, input.key, row.created_at],
@@ -69,7 +76,11 @@ export async function claimIdempotency(input: {
     const fresh = await insert();
     // Si otra petición se adelantó, la clave vuelve a estar en curso.
     return Number(fresh.meta?.changes ?? 0) > 0 ? { kind: "new" } : { kind: "in_flight" };
-  }
+  };
+
+  const age = now - Date.parse(row.created_at);
+  if (age >= IDEMPOTENCY_TTL_MS) return recycle();
+  if (!row.status && age >= IDEMPOTENCY_LEASE_MS) return recycle();
 
   if (row.request_hash !== input.requestHash) return { kind: "conflict" };
   if (!row.status) return { kind: "in_flight" };
