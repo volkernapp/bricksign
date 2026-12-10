@@ -1,7 +1,8 @@
-import { authenticateApiKey, json } from "@/lib/api-keys";
+import { authenticateApiRequest, isTenantCaller, json } from "@/lib/api-keys";
 import { currentPeriod } from "@/lib/db";
 import { mailjetConfig } from "@/lib/mailjet";
 import { planAllowedTypes } from "@/lib/plans";
+import { recordPlatformUse } from "@/lib/platform-keys";
 import { signingKeyStatus } from "@/lib/signature-engine";
 import { contractsThisMonth, getTenantByExternalId, tenantPlan } from "@/lib/tenants";
 
@@ -11,20 +12,30 @@ export async function GET(
   request: Request,
   { params }: { params: Promise<{ external_id: string }> },
 ) {
-  const auth = await authenticateApiKey(request);
-  if (!auth) return json({ error: "Clave de API no válida o revocada." }, 401);
-  const callerPlan = await tenantPlan(auth.tenant);
-  if (!callerPlan.api_access) {
-    return json({ error: "El plan actual no incluye acceso a la API." }, 403);
+  const caller = await authenticateApiRequest(request);
+  if (!caller) return json({ error: "Clave de API no válida o revocada." }, 401);
+  if (isTenantCaller(caller)) {
+    const callerPlan = await tenantPlan(caller.tenant);
+    if (!callerPlan.api_access) {
+      return json({ error: "El plan actual no incluye acceso a la API." }, 403);
+    }
   }
 
   const { external_id } = await params;
   const tenant = await getTenantByExternalId(external_id);
-  // Mientras no exista la clave de plataforma, una clave de cuenta solo puede
-  // consultar su propia cuenta. El 404 evita confirmar que otra existe.
-  if (!tenant || tenant.id !== auth.tenant.id) {
+  // Una clave de cuenta solo puede consultar la suya. El 404 evita confirmar
+  // que la otra existe; la clave de plataforma sí llega a cualquier cuenta.
+  if (isTenantCaller(caller) && tenant?.id !== caller.tenant.id) {
     return json({ error: "Cuenta no encontrada." }, 404);
   }
+  if (caller.kind === "platform") {
+    await recordPlatformUse({
+      keyId: caller.key.id,
+      tenantId: tenant?.id ?? null,
+      route: new URL(request.url).pathname,
+    });
+  }
+  if (!tenant) return json({ error: "Cuenta no encontrada." }, 404);
 
   const [plan, usados, keyStatus, mailjet] = await Promise.all([
     tenantPlan(tenant),

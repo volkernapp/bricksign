@@ -130,6 +130,31 @@ CREATE TABLE IF NOT EXISTS api_keys (
 );
 CREATE INDEX IF NOT EXISTS idx_api_keys_tenant ON api_keys(tenant_id);
 
+/* Credencial de plataforma (un integrador, muchas cuentas). Se guarda hasheada
+   y admite dos activas a la vez para rotar sin cortar el servicio. */
+CREATE TABLE IF NOT EXISTS platform_keys (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  prefix TEXT NOT NULL,
+  hash TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  last_used_at TEXT,
+  revoked_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_platform_keys_prefix ON platform_keys(prefix);
+
+/* Una fila por llamada autenticada con la clave de plataforma: qué cuenta tocó
+   y cuándo. La columna contract_id queda para las llamadas que emiten contratos. */
+CREATE TABLE IF NOT EXISTS platform_key_usage (
+  id TEXT PRIMARY KEY,
+  key_id TEXT NOT NULL,
+  tenant_id TEXT,
+  route TEXT NOT NULL,
+  contract_id TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_platform_key_usage_key ON platform_key_usage(key_id, created_at DESC);
+
 CREATE TABLE IF NOT EXISTS integrations (
   id TEXT PRIMARY KEY,
   label TEXT NOT NULL,

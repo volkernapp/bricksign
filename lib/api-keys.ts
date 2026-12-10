@@ -1,5 +1,6 @@
 import { all, ensureSchema, newId, nowIso, one, run } from "./db";
 import { sha256Hex, timingSafeEqual } from "./hash";
+import { authenticatePlatformKey, type PlatformKeyRow } from "./platform-keys";
 import type { TenantRow } from "./tenants";
 
 export interface ApiKeyRow {
@@ -86,6 +87,31 @@ export async function authenticateApiKey(request: Request): Promise<ApiAuth | nu
   if (!tenant || tenant.status === "suspended") return null;
   await run(`UPDATE api_keys SET last_used_at = ? WHERE id = ?`, [nowIso(), key.id]);
   return { tenant, key };
+}
+
+export type ApiCaller =
+  | { kind: "platform"; key: PlatformKeyRow }
+  | { kind: "tenant"; tenant: TenantRow; key: ApiKeyRow };
+
+/**
+ * Acepta las dos credenciales de `/v1`: la clave de plataforma, que atiende a
+ * cualquier cuenta, y la clave de una sola cuenta.
+ */
+export async function authenticateApiRequest(request: Request): Promise<ApiCaller | null> {
+  const platform = await authenticatePlatformKey(request);
+  if (platform) return { kind: "platform", key: platform };
+  const auth = await authenticateApiKey(request);
+  return auth ? { kind: "tenant", tenant: auth.tenant, key: auth.key } : null;
+}
+
+/**
+ * Clave de una sola cuenta, la que además necesita `plan.api_access`. La de
+ * plataforma no pasa por aquí: atiende a cualquier cuenta y lo salta.
+ */
+export function isTenantCaller(
+  caller: ApiCaller,
+): caller is Extract<ApiCaller, { kind: "tenant" }> {
+  return caller.kind === "tenant";
 }
 
 export function json(data: unknown, status = 200, extraHeaders: Record<string, string> = {}) {

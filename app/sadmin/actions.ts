@@ -8,6 +8,11 @@ import { claimSuperadmin, isSuperadmin, requireSession, requireSuperadmin } from
 import { newId, nowIso, run } from "@/lib/db";
 import { saveIntegration } from "@/lib/integrations";
 import { getPlan } from "@/lib/plans";
+import {
+  createPlatformKey,
+  MAX_ACTIVE_PLATFORM_KEYS,
+  revokePlatformKey,
+} from "@/lib/platform-keys";
 import { setStripeMode } from "@/lib/stripe";
 import { createDedicatedDatabase } from "@/lib/tenant-db";
 import { createTenant, getTenant, tenantDb, updateTenant } from "@/lib/tenants";
@@ -17,6 +22,62 @@ export async function claimAdminAction() {
   if (await isSuperadmin(user)) redirect("/sadmin");
   const ok = await claimSuperadmin(user);
   redirect(ok ? "/sadmin" : "/sadmin/activar?error=denegado");
+}
+
+export type PlatformKeyFormState =
+  | { status: "idle" }
+  | { status: "created"; key: string }
+  | { status: "error"; message: string };
+
+/**
+ * Crea una clave de plataforma y devuelve el secreto a la página, que lo pinta
+ * una sola vez. No se redirige con el secreto en la URL: una clave de
+ * plataforma atiende a todas las cuentas y no debe acabar en el historial ni
+ * en los registros del servidor.
+ */
+export async function createPlatformKeyAction(
+  _prev: PlatformKeyFormState,
+  formData: FormData,
+): Promise<PlatformKeyFormState> {
+  const admin = await requireSuperadmin();
+  const name = String(formData.get("name") ?? "").trim();
+  const result = await createPlatformKey(name);
+  if (!result.ok) {
+    return {
+      status: "error",
+      message:
+        result.error === "nombre"
+          ? "Escribe un nombre para la clave."
+          : `Ya hay ${MAX_ACTIVE_PLATFORM_KEYS} claves activas. Revoca una antes de crear otra.`,
+    };
+  }
+  await audit({
+    actorSub: admin.sub,
+    actorEmail: admin.email ?? null,
+    action: "platform_key.created",
+    entity: "platform_key",
+    entityId: result.row.id,
+    meta: { name: result.row.name, prefix: result.row.prefix },
+  });
+  revalidatePath("/sadmin/claves");
+  return { status: "created", key: result.key };
+}
+
+/** Revoca una clave: es el segundo paso de la rotación. */
+export async function revokePlatformKeyAction(formData: FormData) {
+  const admin = await requireSuperadmin();
+  const id = String(formData.get("id") ?? "");
+  if (!id) redirect("/sadmin/claves?error=clave");
+  await revokePlatformKey(id);
+  await audit({
+    actorSub: admin.sub,
+    actorEmail: admin.email ?? null,
+    action: "platform_key.revoked",
+    entity: "platform_key",
+    entityId: id,
+  });
+  revalidatePath("/sadmin/claves");
+  redirect("/sadmin/claves?ok=revoke");
 }
 
 export async function saveIntegrationAction(formData: FormData) {

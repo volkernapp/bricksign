@@ -1,16 +1,24 @@
-import { authenticateApiKey, json } from "@/lib/api-keys";
+import { authenticateApiRequest, isTenantCaller, json } from "@/lib/api-keys";
 import { getPlans, planAllowedTypes } from "@/lib/plans";
+import { recordPlatformUse } from "@/lib/platform-keys";
 import { tenantPlan } from "@/lib/tenants";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  const auth = await authenticateApiKey(request);
-  if (!auth) return json({ error: "Clave de API no válida o revocada." }, 401);
-  const plan = await tenantPlan(auth.tenant);
-  if (!plan.api_access) return json({ error: "El plan actual no incluye acceso a la API." }, 403);
+  const caller = await authenticateApiRequest(request);
+  if (!caller) return json({ error: "Clave de API no válida o revocada." }, 401);
+  if (isTenantCaller(caller)) {
+    const plan = await tenantPlan(caller.tenant);
+    if (!plan.api_access) {
+      return json({ error: "El plan actual no incluye acceso a la API." }, 403);
+    }
+  }
 
   const plans = await getPlans();
+  if (caller.kind === "platform") {
+    await recordPlatformUse({ keyId: caller.key.id, route: "/v1/plans" });
+  }
   return json({
     planes: plans.map((item) => {
       const types = planAllowedTypes(item);
