@@ -7,6 +7,10 @@ import { requireTenantContext } from "@/lib/auth";
 import { listApiKeys } from "@/lib/api-keys";
 import { CONTRACT_TYPES } from "@/lib/contracts";
 import { getAppOrigin } from "@/lib/env";
+import {
+  PLATFORM_RATE_LIMIT_PER_MINUTE,
+  TENANT_RATE_LIMIT_PER_MINUTE,
+} from "@/lib/rate-limit";
 
 import { getWebhook, listDeliveries, WEBHOOK_EVENTS } from "@/lib/webhooks";
 
@@ -293,6 +297,45 @@ Herramientas:
             </tbody>
           </table>
         </div>
+
+        <hr className="divider" />
+        <p className="label" style={{ marginBottom: 8 }}>Límite de peticiones</p>
+        <p className="small muted" style={{ marginBottom: 10 }}>
+          Cada clave de cuenta admite {TENANT_RATE_LIMIT_PER_MINUTE} peticiones por minuto. La clave de
+          integración que BrickSign entrega para varias cuentas admite {PLATFORM_RATE_LIMIT_PER_MINUTE}. Al
+          pasarse, la respuesta es 429 y la operación no se hace.
+        </p>
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Cabecera</th>
+                <th>Qué indica</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td className="mono small">Retry-After</td><td className="small">Segundos que hay que esperar antes de reintentar.</td></tr>
+              <tr><td className="mono small">X-RateLimit-Limit</td><td className="small">Peticiones permitidas por minuto en esa clave.</td></tr>
+              <tr><td className="mono small">X-RateLimit-Remaining</td><td className="small">Peticiones que quedan en el minuto en curso; 0 al bloquear.</td></tr>
+              <tr><td className="mono small">X-RateLimit-Reset</td><td className="small">Fin del minuto en curso, en ISO 8601. Después vuelve a haber cupo.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <pre className="mono" style={{ margin: 0, marginTop: 10, fontSize: ".76rem", lineHeight: 1.6, background: "#fbf8f1", border: "1px solid var(--line)", borderRadius: 10, padding: 14, overflowX: "auto" }}>
+{`HTTP/1.1 429 Too Many Requests
+Retry-After: 12
+X-RateLimit-Limit: ${TENANT_RATE_LIMIT_PER_MINUTE}
+X-RateLimit-Remaining: 0
+X-RateLimit-Reset: 2026-12-10T12:01:00.000Z
+
+{
+  "error": "Demasiadas peticiones: el límite es ${TENANT_RATE_LIMIT_PER_MINUTE} por minuto.",
+  "reintentar_en": 12
+}`}
+        </pre>
+        <p className="tiny muted" style={{ marginTop: 8 }}>
+          Las cabeceras llegan con el 429. Espera lo que marque <code>Retry-After</code> y repite la llamada.
+        </p>
 
         <hr className="divider" />
         <p className="label" style={{ marginBottom: 8 }}>Ejemplo: crear un arrendamiento</p>
