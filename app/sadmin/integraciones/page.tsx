@@ -7,7 +7,7 @@ import { getAppOrigin } from "@/lib/env";
 import { encryptionKeySource, listIntegrations } from "@/lib/integrations";
 import { mailjetConfig } from "@/lib/mailjet";
 import { stripeConfig, stripeTaxDiagnosis } from "@/lib/stripe";
-import { pendingWebhooks, webhookRetryToken } from "@/lib/webhooks";
+import { pendingWebhooksToRetry, webhookRetryToken } from "@/lib/webhooks";
 
 import { saveIntegrationAction, saveStripeModeAction } from "../actions";
 
@@ -43,7 +43,7 @@ export default async function IntegracionesPage({
   const tax = await stripeTaxDiagnosis(stripe);
   const taxReady = tax.taxStatus === "active" && tax.spainRegistered;
   const retryToken = await webhookRetryToken();
-  const pending = await pendingWebhooks();
+  const pending = await pendingWebhooksToRetry();
   const modeLabel = stripe.mode === "test" ? "Test" : "Producción";
   const taxStatusLabel = TAX_STATUS_LABELS[tax.taxStatus ?? ""] ?? "desconocido";
 
@@ -239,7 +239,7 @@ export default async function IntegracionesPage({
             <span className="small strong">{pending.count}</span>
           </div>
           <p className="tiny muted" style={{ marginTop: 4 }}>
-            {pending.count ? `Próximo reintento: ${formatDateTime(pending.nextAt)}` : "Sin reintentos en cola."}
+            {pending.count ? `Próximo reintento: ${formatDateTime(pending.nextAt)}` : "Nada en cola."}
           </p>
           <div style={{ marginTop: 10 }}>
             {retryToken ? (

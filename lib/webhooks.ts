@@ -251,20 +251,31 @@ async function flushDue(tenantId: string, hook: WebhookRow, deadline: number): P
   }
 }
 
-/**
- * Pendientes de un espacio, o de todos si no se indica ninguno: cuántos y
- * cuándo toca el siguiente reintento.
- */
-export async function pendingWebhooks(
-  tenantId?: string,
+/** Cuántas entregas esperan reintento y cuándo toca la siguiente. */
+async function pendingSummary(
+  filter: string,
+  params: unknown[],
 ): Promise<{ count: number; nextAt: string | null }> {
   await ensureSchema();
   const row = await one<{ n: number; next: string | null }>(
-    `SELECT COUNT(*) AS n, MIN(next_attempt_at) AS next FROM webhook_outbox ${tenantId ? "WHERE tenant_id = ?" : ""}`,
-    tenantId ? [tenantId] : [],
+    `SELECT COUNT(*) AS n, MIN(o.next_attempt_at) AS next FROM webhook_outbox o ${filter}`,
+    params,
   );
   // Con la cola vacía, COUNT da 0 y MIN da NULL: no hay nada más que mirar.
   return { count: Number(row?.n ?? 0), nextAt: row?.next ?? null };
+}
+
+/** Pendientes de un espacio, también las del webhook apagado. */
+export function pendingWebhooks(tenantId: string) {
+  return pendingSummary("WHERE o.tenant_id = ?", [tenantId]);
+}
+
+/**
+ * Pendientes que la tarea programada puede entregar. Las de un webhook
+ * apagado no cuentan: esperan a que se active.
+ */
+export function pendingWebhooksToRetry() {
+  return pendingSummary("JOIN webhooks w ON w.tenant_id = o.tenant_id AND w.enabled = 1", []);
 }
 
 /** Token con el que el planificador llama a `/api/internal/webhook-retry`. */
