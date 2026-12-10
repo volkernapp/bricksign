@@ -7,6 +7,7 @@ import { getAppOrigin } from "@/lib/env";
 import { encryptionKeySource, listIntegrations } from "@/lib/integrations";
 import { mailjetConfig } from "@/lib/mailjet";
 import { stripeConfig, stripeTaxDiagnosis } from "@/lib/stripe";
+import { webhookRetryToken } from "@/lib/webhooks";
 
 import { saveIntegrationAction, saveStripeModeAction } from "../actions";
 
@@ -41,6 +42,7 @@ export default async function IntegracionesPage({
   // Nunca lanza y espera como mucho tres segundos: la página carga igual.
   const tax = await stripeTaxDiagnosis(stripe);
   const taxReady = tax.taxStatus === "active" && tax.spainRegistered;
+  const retryToken = await webhookRetryToken();
   const modeLabel = stripe.mode === "test" ? "Test" : "Producción";
   const taxStatusLabel = TAX_STATUS_LABELS[tax.taxStatus ?? ""] ?? "desconocido";
 
@@ -210,6 +212,36 @@ export default async function IntegracionesPage({
               Ver los últimos envíos y el motivo de cada rechazo
             </Link>
           </p>
+        </Card>
+
+        <Card
+          title="Webhooks · reintentos"
+          description="Una llamada periódica reintenta los webhooks que no llegan, aunque el cliente no genere eventos nuevos. El secreto se lee de Sites → Secrets."
+          action={
+            <Badge tone={retryToken ? "ok" : "warn"}>
+              {retryToken ? "Preparada" : "Pendiente"}
+            </Badge>
+          }
+        >
+          <div className="row-between">
+            <span className="small muted">Secreto</span>
+            <code className="integration-key">WEBHOOK_RETRY_TOKEN</code>
+          </div>
+          <p className="tiny muted" style={{ marginTop: 12, wordBreak: "break-all" }}>
+            Llamada: <code className="integration-key">{origin}/api/internal/webhook-retry</code>
+          </p>
+          <p className="tiny muted" style={{ marginTop: 8 }}>
+            Cada 5 minutos, con la cabecera <code>Authorization: Bearer &lt;token&gt;</code>.
+          </p>
+          <div style={{ marginTop: 10 }}>
+            {retryToken ? (
+              <Notice tone="ok">Token configurado. Solo falta la llamada periódica.</Notice>
+            ) : (
+              <Notice tone="warn" title="Falta el token">
+                Añade <code>WEBHOOK_RETRY_TOKEN</code> en Sites → Secrets. Sin él, la ruta responde 503.
+              </Notice>
+            )}
+          </div>
         </Card>
 
         {cloudflare ? (
