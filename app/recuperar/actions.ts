@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 
 import {
+  clearResetCodes,
   consumeCode,
   destroyOtherSessions,
   findAccountByEmail,
@@ -52,6 +53,8 @@ export async function resetPasswordAction(formData: FormData) {
   if (!account) redirect(`${back}&error=codigo`);
 
   await setPassword(account.id, password);
+  // Un código pedido antes del cambio tampoco debe servir después.
+  await clearResetCodes(account.email);
   await markEmailVerified(account.id);
   // Aquí no hay sesión que conservar (a este paso se llega sin entrar), así que
   // un dispositivo perdido o una cuenta comprometida se quedan fuera: se cierran

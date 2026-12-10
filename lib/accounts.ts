@@ -354,3 +354,13 @@ export async function consumeCode(
   await run(`UPDATE auth_codes SET used_at = ? WHERE id = ?`, [nowIso(), row.id]);
   return true;
 }
+
+/**
+ * Descarta los códigos de recuperación pendientes de una cuenta. Se llama al
+ * cambiar la contraseña: uno pedido antes del cambio no debe servir después.
+ */
+export async function clearResetCodes(email: string): Promise<void> {
+  await run(`DELETE FROM auth_codes WHERE email = ? AND purpose = 'reset' AND used_at IS NULL`, [
+    normalizeEmail(email),
+  ]);
+}

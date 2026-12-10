@@ -4,7 +4,13 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { audit } from "@/lib/audit";
-import { getAccount, MIN_PASSWORD, setPassword, verifyPassword } from "@/lib/accounts";
+import {
+  clearResetCodes,
+  getAccount,
+  MIN_PASSWORD,
+  setPassword,
+  verifyPassword,
+} from "@/lib/accounts";
 import { endOtherSessions, requireTenantContext } from "@/lib/auth";
 import { RETENTION_TYPES, runRetention, saveRetentionPolicies } from "@/lib/retention";
 import { updateTenant } from "@/lib/tenants";
@@ -94,6 +100,8 @@ export async function changePasswordAction(formData: FormData) {
   if (!valid) redirect(`${back}?error=actual`);
 
   await setPassword(user.sub, password);
+  // Un código de recuperación pedido antes del cambio tampoco debe servir.
+  await clearResetCodes(account.email);
   // Quien tuviera la contraseña anterior pierde su sesión; ésta sigue dentro.
   await endOtherSessions(user.sub);
   await audit({
