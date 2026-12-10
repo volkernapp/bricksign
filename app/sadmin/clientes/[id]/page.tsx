@@ -5,10 +5,11 @@ import { SubmitButton } from "@/components/submit-button";
 import { Badge, Card, Kpi, Notice, PageHeader, StatusBadge, formatDateTime } from "@/components/ui";
 import { requireSuperadmin } from "@/lib/auth";
 import { getAppOrigin } from "@/lib/env";
-import { getPlans } from "@/lib/plans";
+import { formatPrice, getPlans } from "@/lib/plans";
 import { membershipsForTenant, getTenant, tenantDb } from "@/lib/tenants";
 
 import {
+  activatePlanAction,
   inviteOwnerAction,
   provisionDedicatedAction,
   recalculateUsageAction,
@@ -16,6 +17,12 @@ import {
 } from "../../actions";
 
 export const dynamic = "force-dynamic";
+
+const OK_NOTICES: Record<string, string> = {
+  db: "Base de datos propia creada y vinculada.",
+  usage: "Consumo recalculado.",
+  plan: "Plan activado manualmente y registrado en la auditoría.",
+};
 
 export default async function TenantDetailPage({
   params,
@@ -31,6 +38,7 @@ export default async function TenantDetailPage({
   if (!tenant) notFound();
 
   const plans = await getPlans(false);
+  const currentPlan = plans.find((plan) => plan.id === tenant.plan_id);
   const members = await membershipsForTenant(tenant.id);
   const db = tenantDb(tenant);
   const stats = await db.stats().catch(() => ({ total: 0, signed: 0, draft: 0, month: 0 }));
@@ -53,9 +61,7 @@ export default async function TenantDetailPage({
 
       {query.ok ? (
         <div style={{ marginBottom: 16 }}>
-          <Notice tone="ok">
-            {query.ok === "db" ? "Base de datos propia creada y vinculada." : query.ok === "usage" ? "Consumo recalculado." : "Cambios guardados."}
-          </Notice>
+          <Notice tone="ok">{OK_NOTICES[query.ok] ?? "Cambios guardados."}</Notice>
         </div>
       ) : null}
       {query.error ? (
@@ -90,12 +96,15 @@ export default async function TenantDetailPage({
             </div>
             <div className="grid-2" style={{ gap: 10 }}>
               <div className="field">
-                <label className="label" htmlFor="plan_id">Plan</label>
-                <select id="plan_id" name="plan_id" className="select" defaultValue={tenant.plan_id}>
-                  {plans.map((plan) => (
-                    <option key={plan.id} value={plan.id}>{plan.name}</option>
-                  ))}
-                </select>
+                {/* El plan se cambia solo en «Activación manual del plan»: ahí
+                    queda el motivo, la fecha y el responsable. */}
+                <span className="label">Plan</span>
+                <p className="small" style={{ margin: "6px 0 0" }}>
+                  <strong>{currentPlan?.name ?? tenant.plan_id}</strong>
+                  <span className="tiny muted" style={{ display: "block" }}>
+                    Se cambia en «Activación manual del plan»
+                  </span>
+                </p>
               </div>
               <div className="field">
                 <label className="label" htmlFor="status">Estado</label>
@@ -144,6 +153,52 @@ export default async function TenantDetailPage({
         </Card>
 
         <div className="stack">
+          <Card
+            title="Activación manual del plan"
+            description="Activa o cambia el plan sin cobro ni checkout: cortesías, demos y cuentas piloto. Queda registrado con fecha, responsable y motivo."
+          >
+            <form action={activatePlanAction} className="stack-sm">
+              <input type="hidden" name="id" value={tenant.id} />
+              <div className="grid-2" style={{ gap: 10 }}>
+                <div className="field">
+                  <label className="label" htmlFor="grant_plan_id">Plan a activar</label>
+                  <select
+                    id="grant_plan_id"
+                    name="plan_id"
+                    className="select"
+                    defaultValue={tenant.plan_id}
+                  >
+                    {plans.map((plan) => (
+                      <option key={plan.id} value={plan.id}>
+                        {plan.name} · {formatPrice(plan.price_cents)}/mes
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field">
+                  <label className="label" htmlFor="grant_note">Motivo (opcional)</label>
+                  <input
+                    id="grant_note"
+                    name="note"
+                    className="input"
+                    maxLength={240}
+                    placeholder="Cortesía demo · 3 meses"
+                  />
+                </div>
+              </div>
+              <div className="row-between">
+                <span className="tiny muted">
+                  {tenant.plan_granted_at
+                    ? `Última activación manual: ${formatDateTime(tenant.plan_granted_at)} · ${tenant.plan_granted_by ?? "sin responsable"}${tenant.plan_granted_note ? ` · ${tenant.plan_granted_note}` : ""}`
+                    : "Sin activaciones manuales previas."}
+                </span>
+                <SubmitButton className="btn btn-teal btn-sm" pendingLabel="Activando…">
+                  Activar plan
+                </SubmitButton>
+              </div>
+            </form>
+          </Card>
+
           <Card title="Usuarios" description="Miembros con acceso al espacio.">
             {members.length === 0 ? (
               <p className="small muted">Sin usuarios.</p>

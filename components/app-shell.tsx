@@ -41,12 +41,14 @@ const SADMIN_NAV: Array<{ group: string; items: NavItem[] }> = [
       { href: "/sadmin", label: "Panel", icon: "◧", exact: true },
       { href: "/sadmin/clientes", label: "Clientes", icon: "▣" },
       { href: "/sadmin/planes", label: "Planes y costes", icon: "◈" },
+      { href: "/sadmin/claves", label: "Claves de plataforma", icon: "⌁" },
     ],
   },
   {
     group: "Operación",
     items: [
       { href: "/sadmin/integraciones", label: "Integraciones", icon: "⚡" },
+      { href: "/sadmin/envios", label: "Envíos de correo", icon: "✉" },
       { href: "/sadmin/normativa", label: "Vigilancia normativa", icon: "§" },
       { href: "/sadmin/auditoria", label: "Auditoría", icon: "❑" },
     ],
@@ -65,7 +67,9 @@ const MOBILE_SADMIN_NAV: NavItem[] = [
   { href: "/sadmin", label: "Panel", icon: "◧", exact: true },
   { href: "/sadmin/clientes", label: "Clientes", icon: "▣" },
   { href: "/sadmin/planes", label: "Planes", icon: "◈" },
+  { href: "/sadmin/claves", label: "Claves", icon: "⌁" },
   { href: "/sadmin/integraciones", label: "Integr.", icon: "⚡" },
+  { href: "/sadmin/envios", label: "Envíos", icon: "✉" },
   { href: "/sadmin/normativa", label: "BOE", icon: "§" },
   { href: "/sadmin/auditoria", label: "Auditoría", icon: "❑" },
 ];
@@ -149,7 +153,7 @@ export function AppShell({
           <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
             {displayName}
           </div>
-          <form method="post" action="/auth/freebuff/signout">
+          <form method="post" action="/salir">
             <button type="submit" className="side-nav" style={{ padding: 0, background: "transparent", color: "rgba(255,255,255,.6)", border: 0, cursor: "pointer", fontSize: ".78rem", fontWeight: 600 }}>
               Cerrar sesión
             </button>
@@ -162,7 +166,7 @@ export function AppShell({
           <Logo href={variant === "sadmin" ? "/sadmin" : "/app"} sub={false} />
           <div className="row" style={{ gap: 8 }}>
             <span className="tiny" style={{ opacity: 0.75 }}>{initials}</span>
-            <form method="post" action="/auth/freebuff/signout">
+            <form method="post" action="/salir">
               <button
                 type="submit"
                 style={{ background: "rgba(255,255,255,.12)", border: 0, color: "#fff", borderRadius: 999, width: 30, height: 30, cursor: "pointer", fontSize: ".72rem", fontWeight: 700 }}

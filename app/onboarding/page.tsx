@@ -24,7 +24,10 @@ export default async function OnboardingPage({
   if (existing) redirect("/app");
 
   const plans = await getPlans();
-  const selected = plans.some((plan) => plan.id === params.plan) ? params.plan! : "free";
+  const freePlan = plans.find((plan) => plan.price_cents === 0) ?? null;
+  // The landing links here with the plan the visitor picked; it is activated
+  // after the workspace exists, from Plan y facturación.
+  const requested = plans.find((plan) => plan.id === params.plan && plan.price_cents > 0) ?? null;
 
   return (
     <div style={{ paddingBlock: 40 }}>
@@ -41,7 +44,20 @@ export default async function OnboardingPage({
 
         {params.error ? (
           <div style={{ marginBottom: 16 }}>
-            <Notice tone="danger">El nombre del espacio debe tener al menos 2 caracteres.</Notice>
+            <Notice tone="danger">
+              {params.error === "terminos"
+                ? "Para crear el espacio de trabajo tienes que aceptar los términos de uso y la política de privacidad."
+                : "El nombre del espacio debe tener al menos 2 caracteres."}
+            </Notice>
+          </div>
+        ) : null}
+
+        {requested ? (
+          <div style={{ marginBottom: 16 }}>
+            <Notice tone="info" title={`Has elegido ${requested.name}`}>
+              Crea primero el espacio con el plan Gratis. Al terminar podrás activar {requested.name} por{" "}
+              {formatPrice(requested.price_cents)}/mes + IVA desde Plan y facturación, con pago seguro.
+            </Notice>
           </div>
         ) : null}
 
@@ -74,34 +90,43 @@ export default async function OnboardingPage({
 
           <div>
             <p className="label" style={{ marginBottom: 8 }}>Plan inicial</p>
-            <div className="grid-3">
-              {plans.map((plan) => (
-                <label
-                  key={plan.id}
-                  className="card card-flat"
-                  style={{ cursor: "pointer", borderColor: plan.id === selected ? "var(--teal)" : undefined }}
-                >
-                  <div className="row" style={{ gap: 8, alignItems: "center" }}>
-                    <input type="radio" name="plan_id" value={plan.id} defaultChecked={plan.id === selected} />
-                    <strong>{plan.name}</strong>
-                  </div>
-                  <p className="small muted" style={{ marginTop: 6 }}>
-                    {plan.price_cents === 0 ? "0 €" : `${formatPrice(plan.price_cents)}/mes`} ·{" "}
-                    {plan.max_contracts_month < 0 ? "ilimitados" : `${plan.max_contracts_month} al mes`}
-                  </p>
-                  <p className="tiny muted" style={{ marginTop: 4 }}>
-                    {plan.max_users < 0 ? "Usuarios ilimitados" : `${plan.max_users} usuario${plan.max_users > 1 ? "s" : ""}`}
-                    {plan.qualified_signature ? " · firma electrónica" : " · sin firma digital"}
-                  </p>
-                </label>
-              ))}
+            <div className="card card-flat">
+              <div className="row" style={{ gap: 8, alignItems: "center" }}>
+                <strong>{freePlan?.name ?? "Gratis"}</strong>
+                <span className="badge badge-ok">0 €</span>
+              </div>
+              <p className="small muted" style={{ marginTop: 6 }}>
+                {freePlan && freePlan.max_contracts_month >= 0
+                  ? `${freePlan.max_contracts_month} contratos al mes`
+                  : "Contratos según plan"}{" "}
+                · {freePlan?.max_users === 1 ? "1 usuario" : "equipo"} · sin firma electrónica
+              </p>
             </div>
+            <p className="tiny muted" style={{ marginTop: 8 }}>
+              Empiezas en el plan Gratis, sin tarjeta ni cobro. Los planes de pago se activan después,
+              desde Plan y facturación, cuando tú quieras.
+            </p>
           </div>
 
           <p className="tiny hint">
             Tu espacio se crea con almacenamiento aislado y su propio registro de auditoría desde el primer
             contrato. No hay nada que configurar.
           </p>
+
+          <label className="row" style={{ gap: 8, alignItems: "flex-start" }}>
+            <input type="checkbox" name="terms" required style={{ marginTop: 3 }} />
+            <span className="small">
+              He leído y acepto los{" "}
+              <Link className="link" href="/legal/terminos" target="_blank" rel="noopener noreferrer">
+                términos de uso
+              </Link>{" "}
+              y la{" "}
+              <Link className="link" href="/legal/privacidad" target="_blank" rel="noopener noreferrer">
+                política de privacidad
+              </Link>
+              .
+            </span>
+          </label>
 
           <div className="row-between">
             <p className="tiny muted">

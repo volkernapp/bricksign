@@ -118,7 +118,7 @@ async function boeGet(path: string, accept = "application/json"): Promise<Respon
   return fetch(`${BOE_BASE}${path}`, {
     headers: {
       Accept: accept,
-      "User-Agent": "BrickSign/1.0 (+https://bricksign.es; contacto@bricksign.es)",
+      "User-Agent": "BrickSign/1.0 (+https://bricksign.es; info@bricksign.es)",
     },
     cache: "no-store",
   });

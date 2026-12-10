@@ -1,19 +1,20 @@
 import * as asn1js from "asn1js";
-import { Certificate, ContentInfo, SignedData } from "pkijs";
+import { Certificate, ContentInfo, SignedData, createECDSASignatureFromCMS } from "pkijs";
+
+import { checkChainRevocation, resolveSignerCertificate, validateCertificateChain } from "./x509";
 
 /**
- * Verificación de firmas CAdES (PKCS#7) hechas con el certificado del firmante:
- * FNMT, DNIe o cualquier certificado X.509. Se usa la firma *detached* que
- * produce AutoFirma: el documento viaja aparte y la firma cubre su contenido.
+ * Verificación de firmas CAdES (PKCS#7) hechas con el certificado del firmante
+ * FNMT o DNIe. Se usa la firma *detached* que produce AutoFirma: el documento
+ * viaja aparte y la firma cubre su contenido.
  *
  * Lo que se comprueba aquí, en servidor y sin secretos:
  *  - que el `messageDigest` firmado coincide con el hash de la carga;
  *  - que la firma criptográfica del firmante valida con su clave pública;
  *  - quién es el titular (CN y NIF del atributo serialNumber);
- *  - vigencia del certificado en el momento de la firma.
- *
- * La cadena de confianza (raíces de la FNMT / DNIe) no se valida aquí: el
- * resultado incluye emisor y fechas para que el justificante lo muestre tal cual.
+ *  - vigencia del certificado en el momento de la firma;
+ *  - que la cadena encadena hasta una raíz FNMT/DNIe incrustada;
+ *  - que ni el firmante ni las CA intermedias están revocados (OCSP o CRL).
  */
 
 const OID_DIGEST = {
@@ -25,15 +26,14 @@ const OID_DIGEST = {
 
 const OID_RSA = "1.2.840.113549.1.1.1";
 const OID_EC = "1.2.840.10045.2.1";
-const OID_CURVES: Record<string, string> = {
-  "1.2.840.10045.3.1.7": "P-256",
-  "1.3.132.0.34": "P-384",
-  "1.3.132.0.35": "P-521",
+const OID_CURVES: Record<string, { name: string; size: number }> = {
+  "1.2.840.10045.3.1.7": { name: "P-256", size: 32 },
+  "1.3.132.0.34": { name: "P-384", size: 48 },
+  "1.3.132.0.35": { name: "P-521", size: 66 },
 };
 
 const OID_MESSAGE_DIGEST = "1.2.840.113549.1.9.4";
 const OID_SIGNING_TIME = "1.2.840.113549.1.9.5";
-const OID_TIMESTAMP_TOKEN = "1.2.840.113549.1.9.16.2.14";
 
 const OID_CN = "2.5.4.3";
 const OID_SERIAL_NUMBER = "2.5.4.5";
@@ -42,6 +42,10 @@ const OID_ORG = "2.5.4.10";
 export interface CadesResult {
   ok: boolean;
   error?: string;
+  /** Cadena validada hasta una raíz FNMT/DNIe. */
+  chain?: { valid: boolean; root?: string; length: number };
+  /** Resultado de la comprobación de revocación. */
+  revocation?: { method: string; checked_at: string };
   /** Nombre del titular tal y como figura en el certificado. */
   subject?: string;
   /** NIF/NIE del atributo serialNumber de los certificados españoles. */
@@ -54,16 +58,20 @@ export interface CadesResult {
   signedAt?: string;
   digest?: string;
   algorithm?: string;
-  /** CAdES-T: la firma incluye un sello de tiempo (TSA). */
-  timestamped?: boolean;
 }
 
-function base64ToBytes(input: string): Uint8Array {
+export function base64ToBytes(input: string): Uint8Array {
   const body = input.replace(/\s+/g, "").replace(/-/g, "+").replace(/_/g, "/");
   const binary = atob(body.padEnd(Math.ceil(body.length / 4) * 4, "="));
   const bytes = new Uint8Array(binary.length);
   for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
   return bytes;
+}
+
+export function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
 }
 
 function bufferOf(bytes: Uint8Array): ArrayBuffer {
@@ -95,10 +103,25 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   return diff === 0;
 }
 
+/**
+ * CAdES guarda la firma ECDSA como DER (r, s) y WebCrypto la exige en crudo
+ * (r || s, con cada mitad del tamaño de la curva). Si ya viene en crudo, se
+ * deja tal cual.
+ */
+function ecdsaRawSignature(signature: Uint8Array, pointSize: number): Uint8Array | null {
+  if (signature.length === pointSize * 2) return signature;
+  const parsed = asn1js.fromBER(bufferOf(signature));
+  if (parsed.offset === -1) return null;
+  const raw = new Uint8Array(createECDSASignatureFromCMS(parsed.result, pointSize));
+  return raw.length === pointSize * 2 ? raw : null;
+}
+
 /** Verifica una firma CAdES detached contra la carga que dice firmar. */
 export async function verifyCadesSignature(input: {
   signatureBase64: string;
   payload: string;
+  /** Permite omitir cadena y revocación al revalidar una firma ya comprobada. */
+  checkTrust?: boolean;
 }): Promise<CadesResult> {
   let signedData: SignedData;
   try {
@@ -128,16 +151,12 @@ export async function verifyCadesSignature(input: {
   );
   if (!certificates.length) return { ok: false, error: "La firma no incluye el certificado del firmante." };
 
-  // Localiza el certificado del firmante por emisor y número de serie.
-  let certificate: Certificate | undefined;
-  if (signer.sid instanceof Object && "serialNumber" in signer.sid) {
-    const serial = signer.sid.serialNumber.valueBlock.toString();
-    certificate = certificates.find((item) => {
-        const issuerMatches = item.issuer.isEqual(signer.sid.issuer as never) as boolean;
-      return issuerMatches && item.serialNumber.valueBlock.toString() === serial;
-    });
+  // El certificado del firmante se resuelve por el SID; si no viene en la
+  // firma no se adivina con otro de los certificados incluidos.
+  const certificate = await resolveSignerCertificate(certificates, signer.sid);
+  if (!certificate) {
+    return { ok: false, error: "La firma no incluye el certificado del firmante que indica el SID." };
   }
-  certificate ??= certificates[0];
 
   const digestOid = signer.digestAlgorithm.algorithmId;
   const digestAlg = OID_DIGEST[digestOid as keyof typeof OID_DIGEST];
@@ -161,33 +180,45 @@ export async function verifyCadesSignature(input: {
   // 2) Firma criptográfica sobre los atributos firmados (SET OF, etiqueta 0x31).
   // Los atributos firmados se firman como SET OF (0x31); pkijs suele guardarlos
   // ya así, pero si vienen con la etiqueta implícita [0] se reetiquetan.
-  const signedAttrsDer = new Uint8Array(signer.signedAttrs!.encodedValue);
+  if (!signer.signedAttrs) {
+    return { ok: false, error: "La firma no cubre el documento (sin atributos firmados)." };
+  }
+  const signedAttrsDer = new Uint8Array(signer.signedAttrs.encodedValue);
   if (signedAttrsDer[0] === 0xa0) signedAttrsDer[0] = 0x31;
   const signatureKeyOid = certificate.subjectPublicKeyInfo.algorithm.algorithmId;
   const curveOid = certificate.subjectPublicKeyInfo.algorithm.algorithmParams
     ? certificate.subjectPublicKeyInfo.algorithm.algorithmParams.toString()
     : "";
-  const keyAlgorithm =
-    signatureKeyOid === OID_RSA
-      ? ({ name: "RSASSA-PKCS1-v1_5", hash: digestAlg } as const)
-      : signatureKeyOid === OID_EC
-        ? ({ name: "ECDSA", namedCurve: OID_CURVES[curveOid] ?? "P-256" } as const)
-        : null;
-  if (!keyAlgorithm) {
-    return { ok: false, error: "Tipo de clave del certificado no soportado." };
+  let keyAlgorithm: RsaHashedImportParams | EcKeyImportParams;
+  let ecdsaCurve: { name: string; size: number } | undefined;
+  if (signatureKeyOid === OID_RSA) {
+    keyAlgorithm = { name: "RSASSA-PKCS1-v1_5", hash: digestAlg };
+  } else if (signatureKeyOid === OID_EC) {
+    ecdsaCurve = OID_CURVES[curveOid];
+    if (!ecdsaCurve) {
+      return { ok: false, error: `Curva EC no soportada (${curveOid || "sin parámetros"}).` };
+    }
+    keyAlgorithm = { name: "ECDSA", namedCurve: ecdsaCurve.name };
+  } else {
+    return { ok: false, error: `Tipo de clave del certificado no soportado (${signatureKeyOid}).` };
+  }
+
+  const signatureBytes = new Uint8Array(signer.signature.valueBlock.valueHexView);
+  const rawSignature = ecdsaCurve
+    ? ecdsaRawSignature(signatureBytes, ecdsaCurve.size)
+    : signatureBytes;
+  if (!rawSignature) {
+    return { ok: false, error: "La firma ECDSA no tiene un formato válido." };
   }
 
   let valid = false;
   try {
     const spki = new Uint8Array(certificate.subjectPublicKeyInfo.toSchema().toBER(false));
     const key = await crypto.subtle.importKey("spki", bufferOf(spki), keyAlgorithm, false, ["verify"]);
-    const signatureBytes = new Uint8Array(signer.signature.valueBlock.valueHexView);
     valid = await crypto.subtle.verify(
-      keyAlgorithm.name === "ECDSA"
-        ? { name: "ECDSA", hash: digestAlg }
-        : { name: "RSASSA-PKCS1-v1_5" },
+      ecdsaCurve ? { name: "ECDSA", hash: digestAlg } : { name: "RSASSA-PKCS1-v1_5" },
       key,
-      bufferOf(signatureBytes),
+      bufferOf(rawSignature),
       bufferOf(signedAttrsDer),
     );
   } catch {
@@ -209,9 +240,18 @@ export async function verifyCadesSignature(input: {
     return { ok: false, error: "El certificado del firmante ha caducado." };
   }
 
-  const timestamped = (signer.unsignedAttrs?.attributes ?? []).some(
-    (item) => item.type === OID_TIMESTAMP_TOKEN,
-  );
+  // 4) Cadena de confianza y revocación contra las raíces FNMT/DNIe.
+  const trust =
+    input.checkTrust === false
+      ? null
+      : await validateCertificateChain(certificate, certificates, signedAt);
+  if (trust && !trust.ok) {
+    return { ok: false, error: trust.error ?? "La cadena del certificado no es de confianza." };
+  }
+  const revocation = trust?.chain ? await checkChainRevocation(trust.chain) : null;
+  if (revocation && !revocation.ok) {
+    return { ok: false, error: revocation.error ?? "No se pudo comprobar la revocación del certificado." };
+  }
 
   return {
     ok: true,
@@ -228,6 +268,11 @@ export async function verifyCadesSignature(input: {
     signedAt: signedAt.toISOString(),
     digest: digestAlg,
     algorithm: signatureKeyOid === OID_RSA ? "RSA" : "ECDSA",
-    timestamped,
+    chain: trust
+      ? { valid: true, root: trust.rootLabel, length: trust.chain?.length ?? 1 }
+      : undefined,
+    revocation: revocation
+      ? { method: revocation.method ?? "OCSP", checked_at: revocation.checkedAt ?? new Date().toISOString() }
+      : undefined,
   };
 }

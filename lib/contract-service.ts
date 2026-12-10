@@ -3,11 +3,13 @@ import { newId, nowIso, one } from "./db";
 import { renderContractHtml } from "./contract-doc";
 import {
   contractTitle,
+  editBlockedReason,
   getContractType,
   normalizeValues,
   validateContract,
   type ContractTypeDef,
 } from "./contracts";
+import { DOC_LANG_FIELD } from "./doc-lang";
 import { sha256HexFromBytes } from "./hash";
 import { readDocument } from "./documents";
 import { getAppOrigin } from "./env";
@@ -169,11 +171,24 @@ export async function renderContract(
   return { html, docHash: base.docHash, values: base.values, type: base.type };
 }
 
+/**
+ * Los contratos anteriores a la elección de idioma y las llamadas API que no
+ * envían el campo se guardan como castellano. Añadir la clave no cambia el
+ * HTML de la rama española, así que su huella permanece igual.
+ */
+function withDefaultLanguage(values: Record<string, string>): Record<string, string> {
+  return values[DOC_LANG_FIELD]?.trim()
+    ? values
+    : { ...values, [DOC_LANG_FIELD]: "Castellano" };
+}
+
 export interface CreateDraftResult {
   ok: boolean;
   contractId?: string;
   error?: string;
   errors?: Record<string, string>;
+  /** Código de error para la API: `plan_type` o `quota`. */
+  code?: "plan_type" | "quota";
 }
 
 export async function createDraft(input: {
@@ -187,15 +202,17 @@ export async function createDraft(input: {
   const type = getContractType(input.typeId);
   if (!type) return { ok: false, error: "Modelo de contrato no válido." };
 
-  const values = normalizeValues(input.data);
+  // El plan y la cuota se comprueban antes de validar los campos: un modelo
+  // que el plan no incluye o una cuenta sin cuota no llega a la validación.
+  const used = await contractsThisMonth(input.tenant);
+  const limit = checkContractAllowed(input.plan, type.id, used);
+  if (!limit.ok) return { ok: false, error: limit.reason, code: limit.code };
+
+  const values = withDefaultLanguage(normalizeValues(input.data));
   const validation = validateContract(type, values);
   if (!validation.valid) {
     return { ok: false, error: "Revisa los campos marcados en rojo.", errors: validation.errors };
   }
-
-  const used = await contractsThisMonth(input.tenant);
-  const limit = checkContractAllowed(input.plan, type.id, used);
-  if (!limit.ok) return { ok: false, error: limit.reason };
 
   const id = newId("c");
   const db = tenantDb(input.tenant);
@@ -246,14 +263,16 @@ export async function updateDraft(input: {
   typeId: ContractTypeId;
   data: Record<string, unknown>;
 }): Promise<CreateDraftResult> {
-  if (input.contract.immutable || input.contract.status === "signed") {
-    return { ok: false, error: "Un contrato firmado es inmutable: no se puede editar." };
-  }
+  const db = tenantDb(input.tenant);
+  const signatures = await db.listSignatures(input.contract.id);
+  const blocked = editBlockedReason(input.contract, signatures.length > 0);
+  if (blocked) return { ok: false, error: blocked };
+
   const type = getContractType(input.typeId);
   if (!type || type.id !== input.contract.type) {
     return { ok: false, error: "El modelo no coincide con el contrato." };
   }
-  const values = normalizeValues(input.data);
+  const values = withDefaultLanguage(normalizeValues(input.data));
   const validation = validateContract(type, values);
   if (!validation.valid) {
     return { ok: false, error: "Revisa los campos marcados en rojo.", errors: validation.errors };
@@ -268,7 +287,6 @@ export async function updateDraft(input: {
     signatures: [],
   });
   const docHash = await sha256HexFromBytes(new TextEncoder().encode(html));
-  const db = tenantDb(input.tenant);
   await db.updateDraft(input.contract.id, {
     title: contractTitle(type, values),
     data: JSON.stringify(values),

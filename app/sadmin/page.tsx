@@ -4,7 +4,9 @@ import { Badge, Card, Kpi, Notice, PageHeader, formatDateTime, money } from "@/c
 import { requireSuperadmin } from "@/lib/auth";
 import { listAudit } from "@/lib/audit";
 import { listIntegrations } from "@/lib/integrations";
+import { mailjetConfig } from "@/lib/mailjet";
 import { getPlans } from "@/lib/plans";
+import { stripeConfig } from "@/lib/stripe";
 import { listTenants, platformStats } from "@/lib/tenants";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +19,18 @@ export default async function SadminHomePage() {
   const integrations = await listIntegrations();
   const plans = await getPlans(false);
   const recent = await listAudit(12);
-  const missing = integrations.filter((integration) => !integration.configured);
+  // Mailjet y Stripe ya no se configuran en /sadmin: su estado sale de Secrets.
+  const mailjet = await mailjetConfig();
+  const stripe = await stripeConfig();
+  const readiness = [
+    { label: "Mailjet", ready: mailjet.configured },
+    { label: "Stripe", ready: stripe.configured },
+    {
+      label: "Cloudflare",
+      ready: integrations.find((integration) => integration.id === "cloudflare")?.configured ?? false,
+    },
+  ];
+  const missing = readiness.filter((item) => !item.ready);
 
   return (
     <>
@@ -32,13 +45,17 @@ export default async function SadminHomePage() {
         <Kpi label="Clientes" value={stats.tenants} hint={`${stats.users} usuarios`} />
         <Kpi label="Contratos del mes" value={stats.contracts} hint={`${stats.signed} firmas registradas`} />
         <Kpi label="MRR estimado" value={money(stats.mrr)} hint="Suma de planes activos" />
-        <Kpi label="Integraciones listas" value={`${integrations.filter((item) => item.configured).length}/${integrations.length}`} hint="Mailjet, Stripe, firma, Cloudflare" />
+        <Kpi
+          label="Integraciones listas"
+          value={`${readiness.length - missing.length}/${readiness.length}`}
+          hint="Mailjet, Stripe, Cloudflare"
+        />
       </div>
 
       {missing.length ? (
         <div style={{ marginBottom: 18 }}>
           <Notice tone="warn" title="Integraciones pendientes">
-            {missing.map((integration) => integration.label).join(" · ")}.{" "}
+            {missing.map((item) => item.label).join(" · ")}.{" "}
             <Link href="/sadmin/integraciones" className="link">Configurar ahora</Link>
           </Notice>
         </div>

@@ -3,6 +3,7 @@ import { audit } from "@/lib/audit";
 import { counterpartyName, primaryEmail, renderContract } from "@/lib/contract-service";
 import { getAppOrigin } from "@/lib/env";
 import { contractEmailHtml, sendEmail } from "@/lib/mailjet";
+import { consumeRateLimit, rateLimitExceeded, rateLimitHeaders } from "@/lib/rate-limit";
 import { tenantPlan, tenantDb } from "@/lib/tenants";
 
 export const dynamic = "force-dynamic";
@@ -10,6 +11,8 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const auth = await authenticateApiKey(request);
   if (!auth) return json({ error: "Clave de API no válida o revocada." }, 401);
+  const limit = await consumeRateLimit("tenant", auth.key.id);
+  if (!limit.allowed) return rateLimitExceeded(limit);
   const plan = await tenantPlan(auth.tenant);
   if (!plan.api_access) return json({ error: "El plan actual no incluye acceso a la API." }, 403);
 
@@ -56,5 +59,5 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   });
 
   if (!result.ok) return json({ error: result.error, configured: result.configured }, 502);
-  return json({ ok: true, to, provider_id: result.providerId });
+  return json({ ok: true, to, provider_id: result.providerId }, 200, rateLimitHeaders(limit));
 }

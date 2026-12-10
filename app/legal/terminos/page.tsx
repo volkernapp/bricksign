@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { Logo } from "@/components/logo";
+import { LEGAL_ENTITY, legalValue } from "@/lib/legal-entity";
 
 export const metadata = {
   title: "Términos de uso",
@@ -19,15 +20,20 @@ export default function TerminosPage() {
       <main className="container-narrow section legal-body">
         <p className="eyebrow">Legal</p>
         <h1 style={{ fontSize: "clamp(1.9rem, 4vw, 2.6rem)", margin: "8px 0 6px" }}>Términos de uso</h1>
-        <p className="small muted">Última actualización: 15 de noviembre de 2026</p>
+        <p className="small muted">Última actualización: 25 de noviembre de 2026</p>
 
-        <h2>1. Objeto</h2>
+        <h2>1. Objeto y titular</h2>
         <p>
-          BrickSign es una plataforma en línea para la elaboración, gestión, envío y firma electrónica de
-          contratos inmobiliarios (arrendamiento de vivienda habitual, arrendamiento de habitación,
-          arrendamiento de uso temporal o distinto, arras y encargo de venta). Estos términos regulan el
-          acceso y uso del servicio por parte de
-          profesionales y particulares.
+          <strong>Titular del servicio:</strong> {legalValue("legalName")}, con EIN {legalValue("nif")} y
+          domicilio en {legalValue("address")}. Correo de
+          contacto: <a className="link" href={`mailto:${LEGAL_ENTITY.email}`}>{LEGAL_ENTITY.email}</a>. Los
+          datos completos figuran en el <Link className="link" href="/legal/aviso-legal">aviso legal</Link>.
+        </p>
+        <p>
+          {LEGAL_ENTITY.tradeName} es una plataforma en línea para la elaboración, gestión, envío y firma
+          electrónica de contratos inmobiliarios (arrendamiento de vivienda habitual, arrendamiento de
+          habitación, arrendamiento de uso temporal o distinto, arras y encargo de venta). Estos términos
+          regulan el acceso y uso del servicio por parte de profesionales y particulares.
         </p>
 
         <h2>2. Cuenta y espacios de trabajo</h2>
@@ -36,7 +42,9 @@ export default function TerminosPage() {
           mantener la confidencialidad de su acceso y es responsable de la actividad de su cuenta. Cada espacio
           de trabajo agrupa a sus usuarios y sus contratos, que no son accesibles desde otros espacios.
           El titular del espacio puede invitar usuarios conforme a los límites de su plan y responderá de que
-          dichos usuarios tengan autorización para tratar los datos de las partes.
+          dichos usuarios tengan autorización para tratar los datos de las partes. Cuando el servicio trate
+          datos personales por cuenta del cliente, se aplica el{" "}
+          <Link className="link" href="/legal/encargo-tratamiento">contrato de encargo de tratamiento</Link>.
         </p>
 
         <h2>3. Naturaleza del servicio y límites de responsabilidad</h2>
@@ -72,13 +80,16 @@ export default function TerminosPage() {
 
         <h2>5. Planes, precios y facturación</h2>
         <ul>
-          <li><strong>Gratis (0 €):</strong> hasta 3 contratos de arrendamiento al mes, 1 usuario, sin firma electrónica. La activación requiere verificar un método de pago mediante una autorización de 0 € (no se realiza cargo alguno).</li>
-          <li><strong>Premium (15 €/mes + IVA):</strong> contratos ilimitados, hasta 3 usuarios, contratos con la marca del cliente y firma electrónica incluida.</li>
-          <li><strong>Agencia:</strong> todo lo de Premium, usuarios ilimitados, API y MCP para portales, auditoría exportable y soporte prioritario.</li>
+          <li><strong>Gratis (0 €):</strong> hasta 2 contratos de arrendamiento al mes, 1 usuario, dos modelos básicos y sin firma electrónica ni personalización de marca. No requiere tarjeta ni método de pago para activarse.</li>
+          <li><strong>Premium (19 €/mes + IVA):</strong> 1 usuario, hasta 20 contratos al mes, todos los modelos, firma electrónica, historial documental y actualizaciones legislativas, con la marca BrickSign.</li>
+          <li><strong>Agencia (49 €/mes + IVA):</strong> hasta 5 usuarios, hasta 100 contratos al mes, todos los modelos, firma electrónica, gestión centralizada, historial y trazabilidad, soporte prioritario y logo y colores corporativos en documentos y emails.</li>
+          <li><strong>Business / API (desde 99 €/mes + IVA):</strong> todo lo de Agencia, API y servidor MCP, integraciones, volumen personalizado y condiciones específicas de almacenamiento y soporte acordadas por escrito.</li>
         </ul>
         <p>
-          Los precios se muestran sin IVA salvo indicación contraria. Las suscripciones se renuevan
-          automáticamente por periodos mensuales y pueden cancelarse en cualquier momento desde el panel; la
+          Todos los precios se indican sin IVA: el IVA se añade en el pago y en la factura. La suscripción puede
+          contratarse por meses o por años: con el pago anual se cobran doce meses al precio de diez, de modo que
+          los dos últimos meses de cada año no se abonan (dos meses gratis). Las suscripciones se renuevan
+          automáticamente por el periodo contratado y pueden cancelarse en cualquier momento desde el panel; la
           cancelación surte efecto al final del periodo ya abonado. Los cambios de plan se prorratean según lo
           que indique la pasarela de pago en el momento del cambio. El impago reiterado puede suponer la suspensión del
           servicio, sin perjuicio de la conservación de los contratos ya firmados.
@@ -119,15 +130,49 @@ export default function TerminosPage() {
 
         <h2>10. Ley aplicable y resolución de conflictos</h2>
         <p>
-          Estos términos se rigen por la legislación española. Para consumidores, la competencia judicial será
-          la que determine la normativa de consumo aplicable. Para profesionales, las partes se someten a los
-          Juzgados y Tribunales de Madrid, salvo pacto distinto por escrito.
+          Estos términos se rigen por la legislación española. Para profesionales y empresas, toda controversia
+          derivada de la interpretación, ejecución o terminación del contrato se resolverá mediante arbitraje
+          administrado por la Corte de Arbitraje de Madrid (CIMA), conforme a su reglamento, con sede en Madrid y
+          en idioma español; las partes renuncian expresamente a la jurisdicción ordinaria, salvo para la
+          ejecución del laudo. Para consumidores, la competencia será la que determine la normativa de consumo
+          aplicable —en particular, los juzgados de su domicilio— y podrán acudir al sistema arbitral de consumo
+          cuando el prestador esté adherido a él.
         </p>
 
-        <h2>11. Contacto</h2>
+        <h2>11. Desistimiento y reembolsos</h2>
+        <p>
+          Si contratas como consumidor, puedes desistir del contrato en los 14 días naturales siguientes a su
+          celebración sin necesidad de justificar la decisión y sin penalización. Para ejercer el derecho,
+          escríbenos a <a className="link" href={`mailto:${LEGAL_ENTITY.email}`}>{LEGAL_ENTITY.email}</a>{" "}
+          indicando tu nombre, el espacio de trabajo y la fecha de contratación, o utiliza el formulario tipo de
+          desistimiento publicado por la Comisión Europea. El reembolso se abonará por el mismo medio de pago en
+          un plazo máximo de 14 días desde la solicitud.
+        </p>
+        <p>
+          Si pides el acceso inmediato al servicio y renuncias expresamente al derecho de desistimiento antes de
+          que transcurra el plazo, la prestación se entiende iniciada con tu consentimiento y no procede el
+          reembolso una vez comenzada, sin perjuicio de los derechos que te reconozca la normativa de consumo.
+        </p>
+        <p>
+          Fuera del plazo de desistimiento, las suscripciones mensuales pueden cancelarse en cualquier momento y
+          la cancelación surte efecto al final del periodo ya abonado; no se reembolsan periodos iniciados, salvo
+          error de facturación o interrupción prolongada imputable a {LEGAL_ENTITY.tradeName}. El plan Gratis no
+          genera cargo alguno.
+        </p>
+
+        <h2>12. Encargo del tratamiento</h2>
+        <p>
+          Para los datos personales incluidos en los contratos de sus clientes, {LEGAL_ENTITY.tradeName}
+          actúa como encargado del tratamiento y el cliente como responsable. Las condiciones de ese encargo
+          —instrucciones, subencargados, medidas de seguridad, auditoría y supresión— figuran en el{" "}
+          <Link className="link" href="/legal/encargo-tratamiento">contrato de encargo de tratamiento</Link>,
+          que se suscribe con cada agencia o despacho.
+        </p>
+
+        <h2>13. Contacto</h2>
         <p>
           Para cualquier consulta sobre estos términos:{" "}
-          <a className="link" href="mailto:hola@bricksign.es">hola@bricksign.es</a>.
+          <a className="link" href={`mailto:${LEGAL_ENTITY.email}`}>{LEGAL_ENTITY.email}</a>.
         </p>
       </main>
     </>

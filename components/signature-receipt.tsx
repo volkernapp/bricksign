@@ -56,6 +56,10 @@ export function SignatureReceipt({
   issuedAt: string;
 }) {
   const verifyUrl = `${origin}/verificar/${seal ?? ""}`;
+  // Firmas sin sello que además explican por qué: el motivo se imprime una sola vez.
+  const unstamped = report.signatures.filter(
+    (signature) => !signature.timestamp.valid && signature.timestamp.error,
+  );
 
   return (
     <article className="doc">
@@ -135,6 +139,55 @@ export function SignatureReceipt({
       ) : (
         <p>Sin firmas registradas.</p>
       )}
+
+      <h3>Sellos de tiempo</h3>
+      {report.signatures.length ? (
+        <table className="table" style={{ fontSize: "8.8pt" }}>
+          <thead>
+            <tr>
+              <th>Parte</th>
+              <th>TSA</th>
+              <th>Hora del sello</th>
+              <th>Política</th>
+              <th>Estado</th>
+            </tr>
+          </thead>
+          <tbody>
+            {report.signatures.map((signature, index) => (
+              <tr key={`tsa-${signature.email}-${index}`}>
+                <td>{signature.name}</td>
+                <td>{signature.timestamp.tsa ?? "—"}</td>
+                <td>{formatDate(signature.timestamp.time)}</td>
+                <td
+                  style={{
+                    fontFamily: "ui-monospace, monospace",
+                    fontSize: "7.8pt",
+                    wordBreak: "break-all",
+                  }}
+                >
+                  {signature.timestamp.policy ?? "—"}
+                </td>
+                <td>
+                  {signature.timestamp.valid
+                    ? signature.timestamp.chainValid
+                      ? "Válido · cadena FNMT"
+                      : "Válido"
+                    : "Sin sello"}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p>Sin firmas registradas.</p>
+      )}
+      {unstamped.length ? (
+        <p style={{ fontSize: "8.4pt", color: "#55696f" }}>
+          {`Sin sello: ${unstamped
+            .map((signature) => `${signature.name} (${signature.timestamp.error})`)
+            .join(" · ")}.`}
+        </p>
+      ) : null}
 
       <h3>Claves y evidencia</h3>
       <Row label="Algoritmo">ES256 · ECDSA curva P-256 con SHA-256</Row>

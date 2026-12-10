@@ -4,7 +4,14 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { audit } from "@/lib/audit";
-import { requireTenantContext } from "@/lib/auth";
+import {
+  clearResetCodes,
+  getAccount,
+  MIN_PASSWORD,
+  setPassword,
+  verifyPassword,
+} from "@/lib/accounts";
+import { endOtherSessions, requireTenantContext } from "@/lib/auth";
 import { RETENTION_TYPES, runRetention, saveRetentionPolicies } from "@/lib/retention";
 import { updateTenant } from "@/lib/tenants";
 
@@ -73,4 +80,37 @@ export async function runRetentionAction(formData: FormData) {
   redirect(
     `/app/ajustes?ok=retencion_ejecutada&borrados=${result.deleted}&conservados=${result.kept}${dryRun ? "&simulado=1" : ""}`,
   );
+}
+
+/** Cambia (o establece) la contraseña de la cuenta del usuario actual. */
+export async function changePasswordAction(formData: FormData) {
+  const { tenant, user } = await requireTenantContext();
+
+  const current = String(formData.get("current") ?? "");
+  const password = String(formData.get("password") ?? "");
+  const repeat = String(formData.get("password2") ?? "");
+  const back = "/app/ajustes";
+
+  if (password !== repeat) redirect(`${back}?error=coincide`);
+  if (password.length < MIN_PASSWORD || password.length > 200) redirect(`${back}?error=password`);
+
+  const account = await getAccount(user.sub);
+  if (!account?.password_hash) redirect("/recuperar");
+  const valid = await verifyPassword(current, account.password_hash);
+  if (!valid) redirect(`${back}?error=actual`);
+
+  await setPassword(user.sub, password);
+  // Un código de recuperación pedido antes del cambio tampoco debe servir.
+  await clearResetCodes(account.email);
+  // Quien tuviera la contraseña anterior pierde su sesión; ésta sigue dentro.
+  await endOtherSessions(user.sub);
+  await audit({
+    tenantId: tenant.id,
+    actorSub: user.sub,
+    action: "account.password_changed",
+    entity: "account",
+    entityId: user.sub,
+  });
+  revalidatePath("/app/ajustes");
+  redirect(`${back}?ok=contrasena`);
 }

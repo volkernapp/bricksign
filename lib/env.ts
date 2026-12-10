@@ -40,6 +40,22 @@ export type AppEnv = {
   APP_ORIGIN?: string;
   /** Optional strong secret for integration credential encryption. */
   INTEGRATIONS_ENCRYPTION_KEY?: string;
+  /** Claves de Mailjet como secretos del Worker; mandan sobre las guardadas en la base de datos. */
+  MAILJET_API_KEY?: string;
+  MAILJET_SECRET_KEY?: string;
+  /** Remitente de los correos transaccionales (email y nombre visible). */
+  EMAIL_SENDER?: string;
+  EMAIL_SENDER_NAME?: string;
+  /** Clave del CRM (Volkern) para los leads del formulario Business. */
+  VOLKERN_API_KEY?: string;
+  /** Claves de Stripe en producción (modo Live) como secretos del Worker. */
+  STRIPE_SECRET_KEY?: string;
+  STRIPE_PUBLISHABLE_KEY?: string;
+  STRIPE_WEBHOOK_SECRET?: string;
+  /** Claves del modo Test: el switch de superadmin elige cuál de los dos pares se usa. */
+  STRIPE_TEST_SECRET_KEY?: string;
+  STRIPE_TEST_PUBLISHABLE_KEY?: string;
+  STRIPE_TEST_WEBHOOK_SECRET?: string;
   /**
    * ECDSA P-256 private key used to sign contracts, as base64 of the PKCS#8 DER
    * (a PEM body is also accepted). Must come from Sites → Secrets.
@@ -47,8 +63,16 @@ export type AppEnv = {
   SIGNING_PRIVATE_KEY?: string;
   /** Comma separated emails allowed into /sadmin. */
   SUPERADMIN_EMAILS?: string;
+  /** TSA cualificada RFC 3161 (p. ej. https://api.mensatek.com/tsaFNMT). */
+  TSA_URL?: string;
+  TSA_USERNAME?: string;
+  TSA_PASSWORD?: string;
+  /** Alternativa a usuario/contraseña: token Bearer de la TSA. */
+  TSA_TOKEN?: string;
   /** Bearer token the external scheduler sends to /api/internal/norm-watch. */
   NORM_WATCH_TOKEN?: string;
+  /** Bearer token the external scheduler sends to /api/internal/webhook-retry. */
+  WEBHOOK_RETRY_TOKEN?: string;
 };
 
 const FALLBACK_KEYS = [
@@ -56,9 +80,25 @@ const FALLBACK_KEYS = [
   "FREEBUFF_ISSUER",
   "APP_ORIGIN",
   "INTEGRATIONS_ENCRYPTION_KEY",
+  "MAILJET_API_KEY",
+  "MAILJET_SECRET_KEY",
+  "EMAIL_SENDER",
+  "EMAIL_SENDER_NAME",
+  "VOLKERN_API_KEY",
+  "STRIPE_SECRET_KEY",
+  "STRIPE_PUBLISHABLE_KEY",
+  "STRIPE_WEBHOOK_SECRET",
+  "STRIPE_TEST_SECRET_KEY",
+  "STRIPE_TEST_PUBLISHABLE_KEY",
+  "STRIPE_TEST_WEBHOOK_SECRET",
   "SIGNING_PRIVATE_KEY",
   "SUPERADMIN_EMAILS",
   "NORM_WATCH_TOKEN",
+  "WEBHOOK_RETRY_TOKEN",
+  "TSA_URL",
+  "TSA_USERNAME",
+  "TSA_PASSWORD",
+  "TSA_TOKEN",
 ] as const;
 
 let cachedEnv: AppEnv | null = null;
@@ -86,6 +126,14 @@ export async function getAppEnv(): Promise<AppEnv> {
 
   cachedEnv = env as unknown as AppEnv;
   return cachedEnv;
+}
+
+/**
+ * Sustituye los bindings ya resueltos. Solo lo usan las pruebas con D1 y R2 en
+ * memoria; en producción y en `next dev` los bindings llegan de Cloudflare.
+ */
+export function setAppEnv(env: AppEnv): void {
+  cachedEnv = env;
 }
 
 export async function getAppOrigin(): Promise<string> {

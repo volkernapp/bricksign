@@ -1,14 +1,18 @@
 import { audit } from "./audit";
-import { verifyCadesSignature } from "./cades";
+import { base64ToBytes as decodeBase64, bytesToBase64, verifyCadesSignature } from "./cades";
 import { newId, nowIso, one, run } from "./db";
 import { documentSignatureNames } from "./contract-doc";
 import { getContractType } from "./contracts";
+import { docLang, DOC_TITLE, type DocLang } from "./doc-lang";
 import { baseDocument } from "./contract-service";
 import { getAppEnv, getAppOrigin } from "./env";
 import { sha256Hex } from "./hash";
 import { contractEmailHtml, mailjetConfig, sendEmail } from "./mailjet";
+import { SIGN_COPY } from "./sign-ui";
+import { evidenceTimestamp, parseEvidence, type EvidenceTimestamp } from "./signature-evidence";
 import { getTenant, tenantDb, type TenantRow } from "./tenants";
 import { isUploadedContract, uploadedSigners, type ContractRow } from "./tenant-db";
+import { attachTimestamp, requestTimestamp, timestampConfig, timestampFailure } from "./tsa";
 import { emitWebhook } from "./webhooks";
 
 /**
@@ -308,6 +312,21 @@ export async function createSignatureRequests(
   const db = tenantDb(tenant);
   const origin = await getAppOrigin();
   const { docHash } = await baseDocument(tenant, contract);
+
+  // El firmante lee la solicitud en el idioma guardado con el contrato. Los PDF
+  // subidos y los contratos anteriores no traen el campo y siguen en castellano;
+  // el título del modelo se traduce cuando existe en ese idioma.
+  const language = ((): DocLang => {
+    try {
+      return docLang(JSON.parse(contract.data) as Record<string, string>);
+    } catch {
+      return "es";
+    }
+  })();
+  const copy = SIGN_COPY[language];
+  const emailTitle =
+    language === "es" ? contract.title : (DOC_TITLE[language][contract.type] ?? contract.title);
+
   await db.clearPendingRequests(contract.id);
 
   for (const signer of validSigners) {
@@ -340,14 +359,15 @@ export async function createSignatureRequests(
       contractId: contract.id,
       to: signer.email,
       toName: signer.name,
-      subject: `Firma pendiente · ${contract.title}`,
+      subject: `${copy.pendingEyebrow} · ${emailTitle}`,
       html: contractEmailHtml({
         tenantName: tenant.name,
-        contractTitle: contract.title,
+        contractTitle: emailTitle,
         contractId: contract.id,
         ctaUrl: link,
         brandColor: tenant.brand_color,
-        message: `Hola ${signer.name.split(" ")[0]}: tu código de verificación es <strong style="font-size:18px;letter-spacing:3px">${otp}</strong>. Caduca junto con el enlace, a los ${REQUEST_TTL_DAYS} días. No lo compartas con nadie.`,
+        lang: language,
+        message: `${copy.email.otpIntro(signer.name.split(" ")[0])} <strong style="font-size:18px;letter-spacing:3px">${otp}</strong>. ${copy.email.otpNote(REQUEST_TTL_DAYS)}`,
       }),
     });
     if (!sent.ok) {
@@ -498,6 +518,26 @@ export async function signAsParty(input: SignRequestInput): Promise<SignResult> 
     };
   }
 
+  // Sello de tiempo cualificado (RFC 3161) sobre el valor de firma ES256, igual
+  // que en el flujo con certificado. Con TSA configurada, un fallo impide
+  // registrar la firma: no se degrada en silencio a una firma sin sello.
+  const timestamp = await requestTimestamp(decodeBase64(signed.signature));
+  const timestampsBlocked = timestampFailure(timestamp);
+  if (timestampsBlocked) return { ok: false, error: timestampsBlocked };
+
+  const timestampMeta =
+    timestamp.ok && timestamp.tokenDer
+      ? {
+          tsa: timestamp.tsa ?? "TSA cualificada",
+          time: timestamp.time ?? nowIso(),
+          serial: timestamp.serial ?? "",
+          policy: timestamp.policy ?? "",
+          chain_valid: timestamp.tsaChainValid ?? false,
+          token_base64: bytesToBase64(timestamp.tokenDer),
+        }
+      : null;
+  const timestampError = timestampMeta ? null : timestamp.error ?? "TSA cualificada no configurada.";
+
   await db.addSignature({
     id: newId("sig"),
     contract_id: contract.id,
@@ -516,6 +556,9 @@ export async function signAsParty(input: SignRequestInput): Promise<SignResult> 
       public_jwk: signed.key.publicJwk,
       payload,
       signature: signed.signature,
+      timestamped: Boolean(timestampMeta),
+      timestamp: timestampMeta,
+      timestamp_error: timestampError,
       ip: input.ip,
       user_agent: input.userAgent,
       consented_at: signedAt,
@@ -554,7 +597,13 @@ export async function signAsParty(input: SignRequestInput): Promise<SignResult> 
     action: allSigned ? "signature.sealed" : "signature.signed",
     entity: "contract",
     entityId: contract.id,
-    meta: { signer: request.signer_name, doc_hash: docHash, kid: signed.key.kid },
+    meta: {
+      signer: request.signer_name,
+      doc_hash: docHash,
+      kid: signed.key.kid,
+      timestamped: Boolean(timestampMeta),
+      tsa: timestampMeta?.tsa ?? null,
+    },
   });
 
   return { ok: true };
@@ -564,21 +613,26 @@ export async function signAsParty(input: SignRequestInput): Promise<SignResult> 
  * Firma con el certificado del firmante (FNMT, DNIe u otro X.509)           *
  *                                                                          *
  * El firmante firma la carga canónica con AutoFirma (CAdES detached) y      *
- * sube el .sig. El servidor verifica la huella, la firma y el certificado,   *
- * y guarda el titular y el NIF junto a la evidencia. La cadena de confianza  *
- * (raíces FNMT/DNIe) no se valida aquí: se muestra el emisor tal cual.      *
+ * sube el .sig. El servidor verifica la huella, la firma, la cadena hasta    *
+ * una raíz FNMT/DNIe y la revocación (OCSP/CRL), pide un sello de tiempo a   *
+ * la TSA cualificada configurada y guarda el CMS resultante como CAdES-T.   *
  * ------------------------------------------------------------------------ */
 
 export interface CertificatePreparation {
   ok: boolean;
   error?: string;
   contractId?: string;
+  contractType?: string;
   contractTitle?: string;
   signerName?: string;
   signerDoc?: string | null;
   payload?: string;
   payloadHash?: string;
   docHash?: string;
+  /** Idioma elegido por las partes, para la interfaz de firma. */
+  language?: DocLang;
+  /** Hay TSA cualificada configurada para emitir CAdES-T. */
+  timestampReady?: boolean;
 }
 
 function certificatePayloadFields(input: {
@@ -613,6 +667,28 @@ function normalizeDoc(value: string | null | undefined): string {
 }
 
 /**
+ * Idioma guardado en el contrato de una solicitud, para títulos y metadatos.
+ * Cae en castellano si el enlace no existe o el documento es un PDF.
+ */
+export async function signatureRequestLanguage(
+  tenantId: string,
+  token: string,
+): Promise<DocLang> {
+  try {
+    const tenant = await getTenant(tenantId);
+    if (!tenant) return "es";
+    const db = tenantDb(tenant);
+    const request = await db.getSignatureRequestByToken(await sha256Hex(token));
+    if (!request) return "es";
+    const contract = await db.get(request.contract_id);
+    if (!contract || isUploadedContract(contract)) return "es";
+    return docLang(JSON.parse(contract.data) as Record<string, string>);
+  } catch {
+    return "es";
+  }
+}
+
+/**
  * Carga una solicitud pendiente y devuelve la carga exacta que el firmante debe
  * firmar con su certificado. Read-only: no marca nada como firmado.
  */
@@ -625,17 +701,27 @@ export async function prepareCertificateSigning(
   const db = tenantDb(tenant);
   const request = await db.getSignatureRequestByToken(await sha256Hex(token));
   if (!request) return { ok: false, error: "Enlace de firma no válido o ya utilizado." };
-  if (request.status === "signed") return { ok: false, error: "Este documento ya está firmado por ti." };
-  if (request.status !== "pending") {
-    return { ok: false, error: "Esta solicitud de firma ya no está activa. Pide un enlace nuevo." };
-  }
-  if (Date.parse(request.expires_at) < Date.now()) {
-    return { ok: false, error: "El enlace ha caducado. Pide uno nuevo." };
-  }
 
   const contract = await db.get(request.contract_id);
-  if (!contract) return { ok: false, error: "Contrato no encontrado." };
-  if (contract.immutable) return { ok: false, error: "Este contrato ya está cerrado." };
+  let language: DocLang = "es";
+  if (contract) {
+    try {
+      language = docLang(JSON.parse(contract.data) as Record<string, string>);
+    } catch {
+      language = "es";
+    }
+  }
+  if (!contract) return { ok: false, error: "Contrato no encontrado.", language };
+  if (request.status === "signed") {
+    return { ok: false, error: "Este documento ya está firmado por ti.", language };
+  }
+  if (request.status !== "pending") {
+    return { ok: false, error: "Esta solicitud de firma ya no está activa. Pide un enlace nuevo.", language };
+  }
+  if (Date.parse(request.expires_at) < Date.now()) {
+    return { ok: false, error: "El enlace ha caducado. Pide uno nuevo.", language };
+  }
+  if (contract.immutable) return { ok: false, error: "Este contrato ya está cerrado.", language };
 
   const queue = await db.listSignatureRequests(contract.id);
   const blocking = queue.find(
@@ -645,6 +731,7 @@ export async function prepareCertificateSigning(
     return {
       ok: false,
       error: `Firma en orden: antes debe firmar ${blocking.signer_name}. Tu enlace sigue siendo válido.`,
+      language,
     };
   }
 
@@ -653,6 +740,7 @@ export async function prepareCertificateSigning(
     return {
       ok: false,
       error: "El documento ha cambiado desde que se envió a firma. Pide al responsable que lo reenvíe.",
+      language,
     };
   }
 
@@ -672,12 +760,15 @@ export async function prepareCertificateSigning(
   return {
     ok: true,
     contractId: contract.id,
+    contractType: contract.type,
     contractTitle: contract.title,
     signerName: request.signer_name,
     signerDoc: request.signer_doc,
     payload,
     payloadHash: await sha256Hex(payload),
     docHash,
+    language,
+    timestampReady: Boolean(await timestampConfig()),
   };
 }
 
@@ -736,6 +827,50 @@ export async function signAsPartyWithCertificate(
   const contract = await db.get(request.contract_id);
   if (!contract) return { ok: false, error: "Contrato no encontrado." };
 
+  // Sello de tiempo cualificado (CAdES-T). Si hay TSA configurada, un fallo
+  // impide firmar: no se degrada en silencio a CAdES-BES.
+  let storedSignatureBase64 = input.signatureBase64;
+  let timestampMeta: {
+    tsa: string;
+    time: string;
+    serial: string;
+    policy: string;
+    chain_valid: boolean;
+  } | null = null;
+  let timestampError: string | null = null;
+
+  const timestamp = await requestTimestamp(decodeBase64(input.signatureBase64));
+  const timestampsBlocked = timestampFailure(timestamp);
+  if (timestampsBlocked) return { ok: false, error: timestampsBlocked };
+  if (timestamp.ok && timestamp.tokenDer) {
+    try {
+      const stamped = attachTimestamp(decodeBase64(input.signatureBase64), timestamp.tokenDer);
+      const recheck = await verifyCadesSignature({
+        signatureBase64: bytesToBase64(stamped),
+        payload: prepared.payload,
+        checkTrust: false,
+      });
+      if (!recheck.ok) throw new Error(recheck.error ?? "La firma con sello no revalida.");
+      storedSignatureBase64 = bytesToBase64(stamped);
+      timestampMeta = {
+        tsa: timestamp.tsa ?? "TSA cualificada",
+        time: timestamp.time ?? nowIso(),
+        serial: timestamp.serial ?? "",
+        policy: timestamp.policy ?? "",
+        chain_valid: timestamp.tsaChainValid ?? false,
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        error: `No se pudo incorporar el sello de tiempo a la firma: ${
+          error instanceof Error ? error.message : "error desconocido"
+        }`,
+      };
+    }
+  } else {
+    timestampError = timestamp.error ?? "TSA cualificada no configurada.";
+  }
+
   const signedAt = verification.signedAt ?? nowIso();
   await db.addSignature({
     id: newId("sig"),
@@ -754,7 +889,7 @@ export async function signAsPartyWithCertificate(
       digest: verification.digest,
       algorithm: verification.algorithm,
       payload: prepared.payload,
-      signature_base64: input.signatureBase64,
+      signature_base64: storedSignatureBase64,
       certificate: {
         subject: verification.subject,
         nif: verification.nif,
@@ -764,7 +899,11 @@ export async function signAsPartyWithCertificate(
         not_before: verification.notBefore,
         not_after: verification.notAfter,
       },
-      timestamped: verification.timestamped ?? false,
+      timestamped: Boolean(timestampMeta),
+      timestamp: timestampMeta,
+      timestamp_error: timestampError,
+      chain: verification.chain ?? null,
+      revocation: verification.revocation ?? null,
       signing_time: verification.signedAt,
       ip: input.ip,
       user_agent: input.userAgent,
@@ -810,7 +949,8 @@ export async function signAsPartyWithCertificate(
       signer: request.signer_name,
       method: "certificate_cades",
       nif: verification.nif ?? null,
-      timestamped: verification.timestamped ?? false,
+      timestamped: Boolean(timestampMeta),
+      tsa: timestampMeta?.tsa ?? null,
     },
   });
 
@@ -873,22 +1013,9 @@ export interface EvidenceReport {
     publicJwk: JsonWebKey | null;
     ledgerHash: string | null;
     valid: boolean;
+    /** Sello RFC 3161 de esa firma, listo para mostrar. */
+    timestamp: EvidenceTimestamp;
   }>;
-}
-
-interface StoredEvidence {
-  payload?: string;
-  signature?: string;
-  public_jwk?: JsonWebKey;
-  kid?: string;
-}
-
-function parseEvidence(raw: string | null): StoredEvidence {
-  try {
-    return JSON.parse(raw ?? "{}") as StoredEvidence;
-  } catch {
-    return {};
-  }
 }
 
 function prevChainOf(payload: string | undefined): string {
@@ -950,6 +1077,7 @@ export async function verifyEvidence(
       publicJwk: evidence.public_jwk ?? null,
       ledgerHash: row.hash,
       valid,
+      timestamp: evidenceTimestamp(row.evidence),
     });
     previous = row.hash;
   }

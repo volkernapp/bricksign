@@ -8,6 +8,12 @@ import { claimSuperadmin, isSuperadmin, requireSession, requireSuperadmin } from
 import { newId, nowIso, run } from "@/lib/db";
 import { saveIntegration } from "@/lib/integrations";
 import { getPlan } from "@/lib/plans";
+import {
+  createPlatformKey,
+  MAX_ACTIVE_PLATFORM_KEYS,
+  revokePlatformKey,
+} from "@/lib/platform-keys";
+import { setStripeMode } from "@/lib/stripe";
 import { createDedicatedDatabase } from "@/lib/tenant-db";
 import { createTenant, getTenant, tenantDb, updateTenant } from "@/lib/tenants";
 
@@ -16,6 +22,61 @@ export async function claimAdminAction() {
   if (await isSuperadmin(user)) redirect("/sadmin");
   const ok = await claimSuperadmin(user);
   redirect(ok ? "/sadmin" : "/sadmin/activar?error=denegado");
+}
+
+export type PlatformKeyFormState =
+  | { status: "idle" }
+  | { status: "created"; key: string }
+  | { status: "error"; message: string };
+
+/**
+ * Crea una clave de plataforma y devuelve el secreto a la página, que lo pinta
+ * una sola vez. No se redirige con el secreto en la URL: una clave de
+ * plataforma atiende a todas las cuentas y no debe acabar en el historial ni
+ * en los registros del servidor.
+ */
+export async function createPlatformKeyAction(
+  _prev: PlatformKeyFormState,
+  formData: FormData,
+): Promise<PlatformKeyFormState> {
+  const admin = await requireSuperadmin();
+  const name = String(formData.get("name") ?? "").trim();
+  const result = await createPlatformKey(name);
+  if (!result.ok) {
+    return {
+      status: "error",
+      message:
+        result.error === "nombre"
+          ? "Escribe un nombre para la clave."
+          : `Ya hay ${MAX_ACTIVE_PLATFORM_KEYS} claves activas. Revoca una antes de crear otra.`,
+    };
+  }
+  await audit({
+    actorSub: admin.sub,
+    actorEmail: admin.email ?? null,
+    action: "platform_key.created",
+    entity: "platform_key",
+    entityId: result.row.id,
+    meta: { name: result.row.name, prefix: result.row.prefix },
+  });
+  revalidatePath("/sadmin/claves");
+  return { status: "created", key: result.key };
+}
+
+/** Revoca una clave: es el segundo paso de la rotación. */
+export async function revokePlatformKeyAction(formData: FormData) {
+  const admin = await requireSuperadmin();
+  const id = String(formData.get("id") ?? "");
+  await revokePlatformKey(id);
+  await audit({
+    actorSub: admin.sub,
+    actorEmail: admin.email ?? null,
+    action: "platform_key.revoked",
+    entity: "platform_key",
+    entityId: id,
+  });
+  revalidatePath("/sadmin/claves");
+  redirect("/sadmin/claves?ok=revoke");
 }
 
 export async function saveIntegrationAction(formData: FormData) {
@@ -41,6 +102,24 @@ export async function saveIntegrationAction(formData: FormData) {
   });
   revalidatePath("/sadmin/integraciones");
   redirect("/sadmin/integraciones?ok=1");
+}
+
+export async function saveStripeModeAction(formData: FormData) {
+  const admin = await requireSuperadmin();
+  const requested = String(formData.get("mode") ?? "");
+  if (requested !== "test" && requested !== "live") redirect("/sadmin/integraciones?error=modo");
+  const mode = requested === "live" ? "live" : "test";
+  await setStripeMode(mode);
+  await audit({
+    actorSub: admin.sub,
+    actorEmail: admin.email ?? null,
+    action: "integration.stripe_mode",
+    entity: "integration",
+    entityId: "stripe",
+    meta: { mode },
+  });
+  revalidatePath("/sadmin/integraciones");
+  redirect("/sadmin/integraciones?ok=stripe");
 }
 
 export async function updatePlanAction(formData: FormData) {
@@ -105,6 +184,7 @@ export async function createTenantAdminAction(formData: FormData) {
     planId,
     email: ownerEmail || admin.email || null,
     dedicated: formData.get("dedicated") === "on",
+    allowPaidPlan: true,
   });
 
   let inviteToken: string | null = null;
@@ -139,9 +219,10 @@ export async function updateTenantAdminAction(formData: FormData) {
   const tenant = await getTenant(id);
   if (!tenant) redirect("/sadmin/clientes?error=cliente");
 
+  // El plan no se toca aquí: solo lo cambia `activatePlanAction`, que deja
+  // motivo, fecha y responsable en la auditoría.
   await updateTenant(id, {
     name: String(formData.get("name") ?? tenant.name),
-    plan_id: String(formData.get("plan_id") ?? tenant.plan_id),
     status: String(formData.get("status") ?? tenant.status),
     brand_color: String(formData.get("brand_color") ?? tenant.brand_color),
     brand_accent: String(formData.get("brand_accent") ?? tenant.brand_accent),
@@ -153,10 +234,50 @@ export async function updateTenantAdminAction(formData: FormData) {
     action: "admin.client_updated",
     entity: "account",
     entityId: id,
-    meta: { plan: formData.get("plan_id"), status: formData.get("status") },
+    meta: { status: formData.get("status") },
   });
   revalidatePath(`/sadmin/clientes/${id}`);
   redirect(`/sadmin/clientes/${id}?ok=1`);
+}
+
+/**
+ * Activa o cambia el plan de un cliente sin pasar por Stripe: cortesías,
+ * demos y cuentas piloto. Deja fecha, responsable y motivo en el propio
+ * espacio y en la auditoría, para que la activación sea trazable.
+ *
+ * No toca `subscription_status` ni los datos de Stripe: el estado de cobro es
+ * cosa del webhook y, al quedar en NULL para una cuenta sin suscripción, el
+ * plan de cortesía no suma en el MRR. El estado del espacio (activo o
+ * suspendido) se sigue gestionando con su propio selector.
+ */
+export async function activatePlanAction(formData: FormData) {
+  const admin = await requireSuperadmin();
+  const id = String(formData.get("id") ?? "");
+  const planId = String(formData.get("plan_id") ?? "");
+  const note = String(formData.get("note") ?? "").trim().slice(0, 240);
+  const tenant = await getTenant(id);
+  if (!tenant) redirect("/sadmin/clientes?error=cliente");
+  const plan = await getPlan(planId);
+  if (!plan) redirect(`/sadmin/clientes/${id}?error=plan`);
+
+  await updateTenant(id, {
+    plan_id: plan.id,
+    plan_granted_at: nowIso(),
+    plan_granted_by: admin.email ?? admin.sub,
+    plan_granted_note: note || null,
+  });
+  await audit({
+    tenantId: id,
+    actorSub: admin.sub,
+    actorEmail: admin.email ?? null,
+    action: "admin.plan_activated",
+    entity: "account",
+    entityId: id,
+    meta: { plan: plan.id, previous_plan: tenant.plan_id, note: note || null },
+  });
+  revalidatePath(`/sadmin/clientes/${id}`);
+  revalidatePath("/sadmin/clientes");
+  redirect(`/sadmin/clientes/${id}?ok=plan`);
 }
 
 export async function provisionDedicatedAction(formData: FormData) {

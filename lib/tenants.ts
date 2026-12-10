@@ -20,12 +20,24 @@ export interface TenantRow {
   d1_mode: "shared" | "dedicated";
   d1_id: string | null;
   d1_name: string | null;
+  /** Ids de Stripe de Live (los históricos). */
   stripe_customer_id: string | null;
   stripe_subscription_id: string | null;
+  /** Ids del modo de prueba: una prueba nunca sobrescribe los de Live. */
+  stripe_test_customer_id: string | null;
+  stripe_test_subscription_id: string | null;
   subscription_status: string | null;
   current_period_end: string | null;
+  /** "month" o "year"; NULL en los espacios anteriores al pago anual. */
+  billing_interval: string | null;
+  /** Última activación manual de plan desde superadmin (NULL si nunca). */
+  plan_granted_at: string | null;
+  plan_granted_by: string | null;
+  plan_granted_note: string | null;
   contracts_month: number;
   usage_period: string | null;
+  /** Id de la misma cuenta en el sistema que integra; NULL si nació en BrickSign. */
+  external_id: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -115,11 +127,18 @@ export async function createTenant(input: {
   phone?: string | null;
   address?: string | null;
   dedicated?: boolean;
+  /** Only superadmin may create a workspace directly on a paid plan. */
+  allowPaidPlan?: boolean;
 }): Promise<TenantRow> {
   await ensureSchema();
   const planId = input.planId ?? "free";
   const plan = await getPlan(planId);
   if (!plan) throw new Error("Plan no válido");
+  if (plan.price_cents > 0 && !input.allowPaidPlan) {
+    throw new Error(
+      "Los planes de pago se activan desde Plan y facturación, no al crear el espacio.",
+    );
+  }
 
   const id = newId("t");
   const slug = await uniqueSlug(input.name);
@@ -175,6 +194,21 @@ export async function createTenant(input: {
   return created;
 }
 
+/** Lo que el webhook y el checkout escriben en un espacio, separado por modo. */
+export type TenantBillingPatch = Partial<
+  Pick<
+    TenantRow,
+    | "plan_id"
+    | "subscription_status"
+    | "current_period_end"
+    | "stripe_customer_id"
+    | "stripe_subscription_id"
+    | "stripe_test_customer_id"
+    | "stripe_test_subscription_id"
+    | "billing_interval"
+  >
+>;
+
 export async function updateTenant(
   id: string,
   patch: Partial<
@@ -194,7 +228,13 @@ export async function updateTenant(
       | "subscription_status"
       | "stripe_customer_id"
       | "stripe_subscription_id"
+      | "stripe_test_customer_id"
+      | "stripe_test_subscription_id"
       | "current_period_end"
+      | "billing_interval"
+      | "plan_granted_at"
+      | "plan_granted_by"
+      | "plan_granted_note"
     >
   >,
 ): Promise<void> {
@@ -296,6 +336,14 @@ export async function consumeContract(tenantId: string): Promise<number> {
     tenantId,
   ]);
   return nextCount;
+}
+
+/** Resuelve la cuenta que un integrador identifica por su `external_id`. */
+export async function getTenantByExternalId(externalId: string): Promise<TenantRow | null> {
+  const id = externalId.trim();
+  if (!id) return null;
+  await ensureSchema();
+  return one<TenantRow>(`SELECT * FROM tenants WHERE external_id = ?`, [id]);
 }
 
 export async function contractsThisMonth(tenant: TenantRow): Promise<number> {

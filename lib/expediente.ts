@@ -3,6 +3,7 @@ import { getAppOrigin } from "./env";
 import { readDocument, readObject, safeFileName } from "./documents";
 import { renderContract } from "./contract-service";
 import { getSeal, verifyEvidence } from "./signature-engine";
+import { evidenceTimestamp } from "./signature-evidence";
 import { isUploadedContract, type ContractRow } from "./tenant-db";
 import { getContractType } from "./contracts";
 import { tenantDb, type TenantRow } from "./tenants";
@@ -55,6 +56,8 @@ export async function buildExpediente(
       prev_hash: row.prev_hash,
       hash: row.hash,
       signed_at: row.completed_at,
+      // Resumen del sello fuera del JSON de evidencia, para leerlo de un vistazo.
+      timestamp: evidenceTimestamp(row.evidence),
       evidence,
     };
   });
@@ -181,6 +184,17 @@ export async function buildExpediente(
         )
         .join("\n")
     : "  Sin firmas registradas.";
+  const timestampLines = signatureRows
+    .map((row, index) => {
+      const stamp = row.timestamp;
+      if (!stamp.valid) {
+        return `  ${index + 1}. ${row.name} · sin sello de tiempo${stamp.error ? ` (${stamp.error})` : ""}`;
+      }
+      return `  ${index + 1}. ${row.name} · TSA: ${stamp.tsa ?? "—"} · ${stamp.time ?? "—"} · política ${
+        stamp.policy || "—"
+      } · válido${stamp.chainValid ? " (cadena FNMT)" : ""}`;
+    })
+    .join("\n");
   const checkLines = verification.checks
     .map((check) => `  - ${check.ok ? "OK" : "FALLO"} · ${check.label}${check.detail ? ` (${check.detail})` : ""}`)
     .join("\n");
@@ -205,6 +219,9 @@ export async function buildExpediente(
         "",
         "Firmantes:",
         signerLines,
+        "",
+        "Sellos de tiempo:",
+        timestampLines || "  Sin firmas registradas.",
         "",
         "Comprobaciones:",
         checkLines || "  Sin comprobaciones.",

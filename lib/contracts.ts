@@ -1,3 +1,4 @@
+import { DOC_LANG_FIELD, DOC_LANG_OPTIONS } from "./doc-lang";
 import type { ContractTypeId } from "./tenant-db";
 import { getVariante, VARIANTES_LIST } from "./variantes";
 
@@ -585,6 +586,15 @@ const TERRITORIO_SECTION: SectionDef = {
       options: ["Sí, en vigor", "En trámite", "No dispongo", "No aplica en este territorio"],
       help: "Se comprueba contra la normativa de la comunidad elegida.",
     },
+    {
+      name: DOC_LANG_FIELD,
+      label: "Idioma del contrato y de la firma",
+      type: "select",
+      required: false,
+      options: [...DOC_LANG_OPTIONS],
+      help: "El documento y la interfaz de firma se muestran en este idioma. Si no se elige, se usa castellano. La huella SHA-256 se calcula sobre el texto del idioma elegido.",
+      colSpan: 2,
+    },
   ],
 };
 
@@ -695,6 +705,28 @@ export function validateContract(type: ContractTypeDef, values: Record<string, s
   }
 
   return { errors, values, valid: Object.keys(errors).length === 0 };
+}
+
+/**
+ * Un contrato solo se edita mientras nadie tenga un enlace de firma en la mano.
+ * Enviada la solicitud, el firmante tiene un código para un texto y una huella
+ * concretos: cualquier cambio posterior (el idioma incluido) le enseñaría otro
+ * documento. Las firmas ya registradas bloquean igual: su huella quedaría atrás.
+ */
+export function editBlockedReason(
+  contract: { status: string; immutable: number | boolean },
+  hasSignatures = false,
+): string | null {
+  if (contract.immutable || contract.status === "signed") {
+    return "Un contrato firmado es inmutable: no se puede editar.";
+  }
+  if (contract.status === "pending_signature") {
+    return "Hay una solicitud de firma enviada: el contrato ya no se puede editar. Para cambiar el texto, cancela el contrato, corrígelo y vuelve a enviarlo.";
+  }
+  if (hasSignatures) {
+    return "El contrato ya tiene firmas registradas: no se puede editar.";
+  }
+  return null;
 }
 
 export function contractTitle(type: ContractTypeDef, values: Record<string, string>): string {

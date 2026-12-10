@@ -35,12 +35,12 @@ const nextConfig: NextConfig = {
           destination: "/sadmin",
         },
         {
-          source: "/:path((?!app/|sadmin/|api/|_next/|auth/freebuff/|legal/|icons/|firmar/|verificar/|offline|manifest).*)",
+          source: "/:path((?!app/|sadmin/|api/|_next/|auth/|legal/|icons/|firmar/|verificar/|entrar|registro|recuperar|salir|offline|manifest).*)",
           has: [{ type: "header", key: "x-bricksign-surface", value: "app" }],
           destination: "/app/:path",
         },
         {
-          source: "/:path((?!app/|sadmin/|api/|_next/|auth/freebuff/|legal/|icons/|firmar/|verificar/|offline|manifest).*)",
+          source: "/:path((?!app/|sadmin/|api/|_next/|auth/|legal/|icons/|firmar/|verificar/|entrar|registro|recuperar|salir|offline|manifest).*)",
           has: [{ type: "header", key: "x-bricksign-surface", value: "sadmin" }],
           destination: "/sadmin/:path",
         },
@@ -51,6 +51,17 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
+      {
+        source: "/:path*",
+        headers: [
+          // Cloudflare ya sirve todo por HTTPS; HSTS evita el primer salto en claro.
+          { key: "Strict-Transport-Security", value: "max-age=31536000" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()" },
+        ],
+      },
       {
         source: "/sw.js",
         headers: [

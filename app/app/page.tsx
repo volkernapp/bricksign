@@ -1,13 +1,13 @@
 import Link from "next/link";
 
-import { Card, Kpi, Notice, PageHeader, StatusBadge, formatDate } from "@/components/ui";
+import { Card, Kpi, PageHeader, StatusBadge, formatDate } from "@/components/ui";
 import { filterPortfolio, portfolioScope } from "@/lib/access";
 import { requireTenantContext } from "@/lib/auth";
 import { CONTRACT_TYPES } from "@/lib/contracts";
 import { planAllowedTypes } from "@/lib/plans";
 import { CURATED_QUERIES } from "@/lib/boe";
 import { membershipsForTenant, tenantDb } from "@/lib/tenants";
-import { formatPrice } from "@/lib/plans";
+import { formatPrice, planAmountCents } from "@/lib/plans";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Panel" };
@@ -26,7 +26,6 @@ export default async function DashboardPage() {
   const limit = plan.max_contracts_month;
   const usage = tenant.usage_period === new Date().toISOString().slice(0, 7) ? tenant.contracts_month : 0;
   const usagePct = limit > 0 ? Math.min(100, Math.round((usage / limit) * 100)) : 0;
-  const needsVerification = plan.id === "free" && tenant.subscription_status !== "verified";
 
   return (
     <>
@@ -40,15 +39,6 @@ export default async function DashboardPage() {
           </Link>
         }
       />
-
-      {needsVerification ? (
-        <div style={{ marginBottom: 16 }}>
-          <Notice tone="warn" title="Verifica tu cuenta para activar el plan Gratis">
-            El plan Gratis requiere verificar un método de pago con un cargo de 0 €. No se realiza ningún cobro.{" "}
-            <Link href="/app/plan?verificar=1" className="link">Verificar ahora</Link>
-          </Notice>
-        </div>
-      ) : null}
 
       <div className="grid-4" style={{ marginBottom: 18 }}>
         <Kpi label="Contratos este mes" value={usage} hint={limit > 0 ? `Límite del plan: ${limit}` : "Ilimitados"} />
@@ -88,7 +78,11 @@ export default async function DashboardPage() {
           <div className="row-between" style={{ marginBottom: 6 }}>
             <span className="small strong">{plan.name}</span>
             <span className="small muted">
-              {plan.price_cents === 0 ? "0 €" : `${formatPrice(plan.price_cents)}/mes`}
+              {plan.price_cents === 0
+                ? "0 €"
+                : tenant.billing_interval === "year"
+                  ? `${formatPrice(planAmountCents(plan, "year"))}/año + IVA`
+                  : `${formatPrice(plan.price_cents)}/mes + IVA`}
             </span>
           </div>
           <div style={{ height: 8, borderRadius: 999, background: "#eee6d8", overflow: "hidden", marginBottom: 8 }}>

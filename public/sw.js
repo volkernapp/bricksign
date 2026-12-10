@@ -1,6 +1,6 @@
-const CACHE = "bricksign-shell-v2";
+const CACHE = "bricksign-shell-v4";
+const OFFLINE_URL = "/offline";
 const SHELL = [
-  "/offline",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
   "/icons/apple-touch-icon.png",
@@ -11,7 +11,13 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.addAll(SHELL).catch(() => undefined))
+      .then(async (cache) => {
+        // /offline es lo único imprescindible: si no se puede guardar, la
+        // instalación falla y el navegador lo reintenta en la siguiente visita.
+        await cache.add(OFFLINE_URL);
+        // Iconos y manifest son un extra: sin ellos el aviso sigue sirviendo.
+        await Promise.all(SHELL.map((url) => cache.add(url).catch(() => undefined)));
+      })
       .then(() => self.skipWaiting()),
   );
 });
@@ -30,13 +36,16 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/auth/")) return;
+  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/auth/") || url.pathname === "/sw.js") {
+    return;
+  }
 
+  // Un documento se pide siempre a la red: así el redirect de /app o /sadmin a
+  // /entrar se resuelve en el propio fetch y no acaba en el aviso de sin
+  // conexión. Solo si la red falla de verdad se enseña la página cacheada.
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request).catch(() =>
-        caches.match(request).then((cached) => cached || caches.match("/offline")),
-      ),
+      fetch(request).catch(async () => (await caches.match(OFFLINE_URL)) ?? Response.error()),
     );
     return;
   }

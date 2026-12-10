@@ -1,5 +1,6 @@
 node_modules/
 .next/
+.tmp-tests/
 .open-next/
 .wrangler/
 dist/
@@ -26,3 +27,4 @@ nopublicable.txt
 
 # Artefactos locales (bundle de respaldo): no van al repositorio
 /artifacts/
+.secrets/

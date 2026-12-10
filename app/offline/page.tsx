@@ -1,5 +1,3 @@
-import Link from "next/link";
-
 import { Logo } from "@/components/logo";
 
 export const metadata = { title: "Sin conexión" };
@@ -16,7 +14,11 @@ export default function OfflinePage() {
           BrickSign necesita conexión para consultar la normativa del BOE y firmar contratos. Los documentos
           que ya tenías abiertos pueden seguir consultándose al volver a conectarte.
         </p>
-        <Link href="/app" className="btn btn-accent">Reintentar</Link>
+        {/* Enlace normal, no transición de cliente: si se llegó aquí es porque
+            la red falló, así que hay que pedir el documento otra vez. */}
+        <a href="/app" className="btn btn-accent">
+          Reintentar
+        </a>
       </div>
     </div>
   );

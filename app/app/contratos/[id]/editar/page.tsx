@@ -5,7 +5,7 @@ import { ContractWizard } from "@/components/contract-wizard";
 import { Notice, PageHeader } from "@/components/ui";
 import { canAccessContract } from "@/lib/access";
 import { requireTenantContext } from "@/lib/auth";
-import { getContractType } from "@/lib/contracts";
+import { editBlockedReason, getContractType } from "@/lib/contracts";
 import { tenantDb } from "@/lib/tenants";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +18,8 @@ export default async function EditContractPage({ params }: { params: Promise<{ i
   const contract = await db.get(id);
   if (!contract) notFound();
   if (!canAccessContract(context, contract)) notFound();
-  if (contract.immutable || contract.status === "signed") redirect(`/app/contratos/${id}?error=inmutable`);
+  const blocked = editBlockedReason(contract, (await db.listSignatures(contract.id)).length > 0);
+  if (blocked) redirect(`/app/contratos/${id}?aviso=${encodeURIComponent(blocked)}`);
   const type = getContractType(contract.type);
   if (!type) notFound();
   const values = JSON.parse(contract.data) as Record<string, string>;
@@ -37,8 +38,8 @@ export default async function EditContractPage({ params }: { params: Promise<{ i
       />
       <div style={{ marginBottom: 16 }}>
         <Notice tone="info">
-          Mientras el contrato esté en borrador puedes modificarlo. Al firmarlo, el contenido queda bloqueado
-          de forma permanente.
+          Mientras no haya una solicitud de firma enviada puedes modificarlo. Después, el contenido queda
+          bloqueado: el firmante ya tiene un enlace con su código para un texto concreto.
         </Notice>
       </div>
       <ContractWizard

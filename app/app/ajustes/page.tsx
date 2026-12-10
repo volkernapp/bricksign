@@ -2,14 +2,23 @@ import Link from "next/link";
 
 import { SubmitButton } from "@/components/submit-button";
 import { Badge, Card, Notice, PageHeader } from "@/components/ui";
+import { getAccount, MIN_PASSWORD } from "@/lib/accounts";
 import { requireTenantContext } from "@/lib/auth";
 import { encryptionKeySource } from "@/lib/integrations";
 import { listRetentionLog, RETENTION_TYPES, retentionPolicies } from "@/lib/retention";
 
-import { runRetentionAction, saveRetentionAction, updateTenantProfileAction } from "./actions";
+import { changePasswordAction, runRetentionAction, saveRetentionAction, updateTenantProfileAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Ajustes" };
+
+const ERRORS: Record<string, string> = {
+  permiso: "No se pudo guardar: tu rol no permite editar la configuración.",
+  nombre: "El nombre del espacio es obligatorio.",
+  actual: "La contraseña actual no es correcta.",
+  coincide: "Las dos contraseñas no coinciden.",
+  password: `La contraseña debe tener al menos ${MIN_PASSWORD} caracteres.`,
+};
 
 export default async function AjustesPage({
   searchParams,
@@ -23,7 +32,9 @@ export default async function AjustesPage({
   }>;
 }) {
   const params = await searchParams;
-  const { tenant, plan } = await requireTenantContext();
+  const { tenant, plan, user } = await requireTenantContext();
+  const account = await getAccount(user.sub);
+  const hasPassword = Boolean(account?.password_hash);
   const keySource = await encryptionKeySource();
   const policies = await retentionPolicies(tenant.id);
   const retentionLog = await listRetentionLog(tenant.id, 10);
@@ -37,7 +48,13 @@ export default async function AjustesPage({
         action={<Badge tone="ok">Aislamiento propio</Badge>}
       />
 
-      {params.ok === "retencion_ejecutada" ? (
+      {params.ok === "contrasena" ? (
+        <div style={{ marginBottom: 16 }}>
+          <Notice tone="ok">
+            Contraseña actualizada. Hemos cerrado la sesión en los demás dispositivos; en este sigues dentro.
+          </Notice>
+        </div>
+      ) : params.ok === "retencion_ejecutada" ? (
         <div style={{ marginBottom: 16 }}>
           <Notice tone="ok">
             {params.simulado === "1" ? "Simulación completada" : "Retención ejecutada"}: {params.borrados ?? 0}{" "}
@@ -55,9 +72,7 @@ export default async function AjustesPage({
       ) : null}
       {params.error ? (
         <div style={{ marginBottom: 16 }}>
-          <Notice tone="danger">
-            {params.error === "nombre" ? "El nombre del espacio es obligatorio." : "No se pudo guardar: tu rol no permite editar la configuración."}
-          </Notice>
+          <Notice tone="danger">{ERRORS[params.error] ?? "No se pudo completar la operación."}</Notice>
         </div>
       ) : null}
 
@@ -136,6 +151,42 @@ export default async function AjustesPage({
               descargarse en CSV:{" "}
               <a href="/api/auditoria" className="link">descargar auditoría</a>.
             </p>
+          </Card>
+
+          <Card title="Contraseña" description="Cambia la contraseña con la que entras a tu cuenta.">
+            {hasPassword ? (
+              <form action={changePasswordAction} className="stack-sm">
+                <div className="field">
+                  <label className="label" htmlFor="current">Contraseña actual</label>
+                  <input id="current" name="current" className="input" type="password" required autoComplete="current-password" />
+                </div>
+                <div className="field">
+                  <label className="label" htmlFor="password">Contraseña nueva</label>
+                  <input
+                    id="password"
+                    name="password"
+                    className="input"
+                    type="password"
+                    required
+                    minLength={MIN_PASSWORD}
+                    autoComplete="new-password"
+                  />
+                  <p className="hint">Al menos {MIN_PASSWORD} caracteres.</p>
+                </div>
+                <div className="field">
+                  <label className="label" htmlFor="password2">Repite la contraseña</label>
+                  <input id="password2" name="password2" className="input" type="password" required minLength={MIN_PASSWORD} autoComplete="new-password" />
+                </div>
+                <SubmitButton className="btn btn-accent btn-block" pendingLabel="Guardando…">
+                  Cambiar contraseña
+                </SubmitButton>
+              </form>
+            ) : (
+              <p className="small muted">
+                Tu cuenta se gestiona con Freebuff. Para añadir o restablecer una contraseña usa{" "}
+                <Link href="/recuperar" className="link">recuperar contraseña</Link>.
+              </p>
+            )}
           </Card>
 
           <Card title="Cumplimiento">

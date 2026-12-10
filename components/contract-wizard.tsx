@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 
 import type { ContractTypeDef, FieldDef } from "@/lib/contracts";
 import { isFieldVisible } from "@/lib/contracts";
+import { DOC_LANG_FIELD } from "@/lib/doc-lang";
 
 type Values = Record<string, string>;
 
@@ -95,7 +96,11 @@ export function ContractWizard({
   canSign: boolean;
 }) {
   const router = useRouter();
-  const [values, setValues] = useState<Values>(initialValues ?? {});
+  const [values, setValues] = useState<Values>(() => {
+    const initial = { [DOC_LANG_FIELD]: "Castellano", ...(initialValues ?? {}) };
+    if (!initial[DOC_LANG_FIELD]?.trim()) initial[DOC_LANG_FIELD] = "Castellano";
+    return initial;
+  });
   const [step, setStep] = useState(0);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState<string | null>(null);

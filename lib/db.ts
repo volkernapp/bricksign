@@ -56,8 +56,11 @@ export async function ensureSchema(): Promise<void> {
       for (const plan of PLAN_SEEDS) {
         await db
           .prepare(
-            `INSERT INTO plans (id, name, tagline, price_cents, currency, interval, max_contracts_month, max_users, qualified_signature, branding, api_access, allowed_types, features, position, cost_note, active)
-             VALUES (?, ?, ?, ?, 'EUR', 'month', ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+            // Sin `interval`: el periodo se elige al contratar. Las bases
+            // antiguas conservan esa columna con su valor por defecto y no se
+            // toca: simplemente deja de leerse y escribirse.
+            `INSERT INTO plans (id, name, tagline, price_cents, currency, max_contracts_month, max_users, qualified_signature, branding, api_access, allowed_types, features, position, cost_note, active)
+             VALUES (?, ?, ?, ?, 'EUR', ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
              ON CONFLICT(id) DO NOTHING`,
           )
           .bind(
@@ -123,6 +126,74 @@ export async function ensureSchema(): Promise<void> {
           .run();
       }
 
+      // El plan Gratis ya no pide tarjeta: refresca su copy una sola vez en las
+      // bases existentes, donde solo se actualiza lo que se sembró al crearlas.
+      const noCardCopy = await db
+        .prepare(`SELECT value FROM meta WHERE key = 'plans_no_card_v4'`)
+        .first<{ value: string }>();
+      if (!noCardCopy) {
+        const freePlan = PLAN_SEEDS.find((plan) => plan.id === "free");
+        if (freePlan) {
+          await db
+            .prepare(`UPDATE plans SET features = ?, cost_note = ? WHERE id = 'free'`)
+            .bind(freePlan.features, freePlan.cost_note ?? null)
+            .run();
+        }
+        await db
+          .prepare(`INSERT INTO meta (key, value) VALUES ('plans_no_card_v4', '1') ON CONFLICT(key) DO NOTHING`)
+          .run();
+      }
+
+      // Nueva lista de precios y límites (19 € y 49 € + IVA, 20 y 100 contratos):
+      // una sola pasada sobre las bases que aún tienen los importes antiguos.
+      const pricingVersion = await db
+        .prepare(`SELECT value FROM meta WHERE key = 'plans_pricing_v5'`)
+        .first<{ value: string }>();
+      if (!pricingVersion) {
+        for (const plan of PLAN_SEEDS) {
+          await db
+            .prepare(
+              `UPDATE plans SET tagline = ?, price_cents = ?, max_contracts_month = ?, max_users = ?,
+                 qualified_signature = ?, branding = ?, api_access = ?, features = ?, cost_note = ?
+               WHERE id = ?`,
+            )
+            .bind(
+              plan.tagline,
+              plan.price_cents,
+              plan.max_contracts_month,
+              plan.max_users,
+              plan.qualified_signature,
+              plan.branding,
+              plan.api_access,
+              plan.features,
+              plan.cost_note ?? null,
+              plan.id,
+            )
+            .run();
+        }
+        await db
+          .prepare(`INSERT INTO meta (key, value) VALUES ('plans_pricing_v5', '1') ON CONFLICT(key) DO NOTHING`)
+          .run();
+      }
+
+      // El plan Gratis baja de 3 a 2 contratos al mes: una pasada sobre las
+      // bases que todavía arrastran el límite antiguo.
+      const freeLimitVersion = await db
+        .prepare(`SELECT value FROM meta WHERE key = 'plans_free_two_v6'`)
+        .first<{ value: string }>();
+      if (!freeLimitVersion) {
+        const freePlan = PLAN_SEEDS.find((plan) => plan.id === "free");
+        if (freePlan) {
+          await db
+            .prepare(`UPDATE plans SET max_contracts_month = ?, features = ? WHERE id = 'free'`)
+            .bind(freePlan.max_contracts_month, freePlan.features)
+            .run();
+        }
+        await db
+          .prepare(`INSERT INTO meta (key, value) VALUES ('plans_free_two_v6', '1') ON CONFLICT(key) DO NOTHING`)
+          .run();
+      }
+
       // Offices and portfolio scope arrived after the first workspaces: add the
       // columns once, defaulting every member to the whole portfolio.
       const membershipColumns = await db
@@ -147,6 +218,59 @@ export async function ensureSchema(): Promise<void> {
       if (!hasInviteColumn("scope")) {
         await db.prepare(`ALTER TABLE invites ADD COLUMN scope TEXT NOT NULL DEFAULT 'all'`).run();
       }
+
+      // Stripe por modo: los ids y el Price de Live siguen en las columnas
+      // históricas y Test estrena las suyas, para que una prueba no los pise.
+      // Dos isolates pueden migrar a la vez, así que un "duplicate column" no
+      // debe tumbar la petición: la columna ya está puesta.
+      const addColumn = async (table: string, column: string, definition: string) => {
+        try {
+          await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`).run();
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          if (!/duplicate column/i.test(message)) throw error;
+        }
+      };
+      const planColumns = await db.prepare(`PRAGMA table_info(plans)`).all<{ name: string }>();
+      if (!planColumns.results.some((column) => column.name === "stripe_test_price_id")) {
+        await addColumn("plans", "stripe_test_price_id", "TEXT");
+      }
+      // Pago anual (doce meses al precio de diez): su Price va aparte para no
+      // pisar el mensual, igual que Test va aparte de Live.
+      if (!planColumns.results.some((column) => column.name === "stripe_yearly_price_id")) {
+        await addColumn("plans", "stripe_yearly_price_id", "TEXT");
+      }
+      if (!planColumns.results.some((column) => column.name === "stripe_test_yearly_price_id")) {
+        await addColumn("plans", "stripe_test_yearly_price_id", "TEXT");
+      }
+      const tenantColumns = await db.prepare(`PRAGMA table_info(tenants)`).all<{ name: string }>();
+      const hasTenantColumn = (name: string) =>
+        tenantColumns.results.some((column) => column.name === name);
+      if (!hasTenantColumn("stripe_test_customer_id")) {
+        await addColumn("tenants", "stripe_test_customer_id", "TEXT");
+      }
+      if (!hasTenantColumn("stripe_test_subscription_id")) {
+        await addColumn("tenants", "stripe_test_subscription_id", "TEXT");
+      }
+      // Periodo contratado ("month" o "year"); los espacios antiguos quedan a
+      // NULL y se leen como mensuales.
+      if (!hasTenantColumn("billing_interval")) {
+        await addColumn("tenants", "billing_interval", "TEXT");
+      }
+      // Activación manual del plan desde superadmin (cortesías, demos y
+      // cuentas piloto): quién la hizo, cuándo y por qué, para poder auditarla.
+      for (const column of ["plan_granted_at", "plan_granted_by", "plan_granted_note"]) {
+        if (!hasTenantColumn(column)) await addColumn("tenants", column, "TEXT");
+      }
+      // Cuenta de un integrador (Volkern): se busca por su id externo. Los
+      // espacios creados desde BrickSign lo dejan en NULL y un índice único de
+      // SQLite no considera que dos NULL choquen.
+      if (!hasTenantColumn("external_id")) {
+        await addColumn("tenants", "external_id", "TEXT");
+      }
+      await db
+        .prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_tenants_external_id ON tenants(external_id)`)
+        .run();
 
       // The contract signing key now comes exclusively from Sites → Secrets.
       // Older builds kept an auto-generated copy in the database: drop it.
@@ -194,7 +318,7 @@ export async function ensureSchema(): Promise<void> {
 
 export const INTEGRATION_LABELS: Record<string, string> = {
   mailjet: "Mailjet · envío de contratos por email",
-  stripe: "Stripe · suscripciones y verificación a 0 €",
+  stripe: "Stripe · suscripciones y pagos",
   cloudflare: "Bases de datos independientes por cliente (avanzado)",
 };
 

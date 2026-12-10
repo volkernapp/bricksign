@@ -1,9 +1,13 @@
-import { redirect } from "next/navigation";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import { Logo } from "@/components/logo";
-import { getSessionUser, getTenantContext } from "@/lib/auth";
 import { SignInButton } from "@/components/sign-in-button";
+import { SubmitButton } from "@/components/submit-button";
+import { Notice } from "@/components/ui";
+import { getSessionUser, getTenantContext } from "@/lib/auth";
+
+import { signInWithPassword } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +16,7 @@ export const metadata = { title: "Entrar" };
 export default async function EntrarPage({
   searchParams,
 }: {
-  searchParams: Promise<{ returnTo?: string; plan?: string }>;
+  searchParams: Promise<{ returnTo?: string; plan?: string; error?: string; email?: string }>;
 }) {
   const params = await searchParams;
   const user = await getSessionUser();
@@ -32,11 +36,64 @@ export default async function EntrarPage({
         <div className="card" style={{ padding: 28 }}>
           <p className="eyebrow">Acceso al portal</p>
           <h1 style={{ fontSize: "1.7rem", margin: "6px 0 8px" }}>Entra en BrickSign</h1>
-          <p className="small muted" style={{ marginBottom: 20 }}>
-            Usa tu cuenta de Freebuff (Google, GitHub o Apple). No creamos contraseñas: la identidad la
-            verifica el proveedor y nosotros sólo recibimos tu identificador, nombre y email.
+          <p className="small muted" style={{ marginBottom: 18 }}>
+            Con tu email y contraseña. Si tu cuenta se creó con Freebuff, también puedes entrar por ahí.
           </p>
-          <SignInButton returnTo={returnTo} />
+
+          {params.error === "credenciales" ? (
+            <div style={{ marginBottom: 14 }}>
+              <Notice tone="danger">Email o contraseña incorrectos. Si no recuerdas la contraseña, restablécela abajo.</Notice>
+            </div>
+          ) : null}
+
+          <form action={signInWithPassword} className="stack-sm">
+            <input type="hidden" name="returnTo" value={returnTo} />
+            <div className="field">
+              <label className="label" htmlFor="email">Email</label>
+              <input
+                id="email"
+                name="email"
+                className="input"
+                type="email"
+                required
+                autoComplete="email"
+                defaultValue={params.email ?? ""}
+              />
+            </div>
+            <div className="field">
+              <label className="label" htmlFor="password">Contraseña</label>
+              <input
+                id="password"
+                name="password"
+                className="input"
+                type="password"
+                required
+                autoComplete="current-password"
+              />
+            </div>
+            <SubmitButton className="btn btn-accent btn-block" pendingLabel="Entrando…">
+              Entrar
+            </SubmitButton>
+          </form>
+
+          <p className="tiny center" style={{ marginTop: 14 }}>
+            <Link className="link" href="/recuperar">
+              He olvidado mi contraseña
+            </Link>
+          </p>
+
+          <hr className="divider" />
+
+          <p className="small" style={{ marginBottom: 12 }}>
+            ¿Todavía no tienes cuenta?{" "}
+            <Link className="link" href="/registro">
+              Crear una cuenta
+            </Link>
+          </p>
+
+          <p className="tiny muted center" style={{ margin: "14px 0 10px" }}>o entra con</p>
+          <SignInButton returnTo={returnTo} className="btn btn-ghost btn-block" />
+
           <hr className="divider" />
           <p className="tiny muted">
             Al continuar aceptas los{" "}
