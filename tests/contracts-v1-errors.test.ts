@@ -3,8 +3,7 @@ import "./helpers/module-alias";
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { currentPeriod } from "../lib/db";
-import { ensureSchema, nowIso, run } from "../lib/db";
+import { currentPeriod, ensureSchema, nowIso, run } from "../lib/db";
 import { createApiKey } from "../lib/api-keys";
 import { useTestEnv } from "./helpers/fake-env";
 
