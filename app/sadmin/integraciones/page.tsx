@@ -217,7 +217,7 @@ export default async function IntegracionesPage({
 
         <Card
           title="Webhooks · reintentos"
-          description="Una llamada periódica reintenta los webhooks que no llegan, aunque el cliente no genere eventos nuevos."
+          description="Una llamada periódica reintenta los webhooks que no llegan y los leads que el CRM rechazó, aunque el cliente no genere eventos nuevos."
           action={
             <Badge tone={retryToken ? "ok" : "warn"}>
               {retryToken ? "Token puesto" : "Sin token"}
@@ -235,7 +235,7 @@ export default async function IntegracionesPage({
             Cada pocos minutos, con la cabecera <code>Authorization: Bearer &lt;token&gt;</code>.
           </p>
           <div className="row-between" style={{ marginTop: 12 }}>
-            <span className="small muted">Entregas pendientes</span>
+            <span className="small muted">Webhooks pendientes</span>
             <span className="small strong">{pending.count}</span>
           </div>
           <p className="tiny muted" style={{ marginTop: 4 }}>

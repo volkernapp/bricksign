@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { retryPendingLeads } from "@/lib/lead-queue";
 import { retryPendingWebhooks, webhookRetryToken } from "@/lib/webhooks";
 
 export const dynamic = "force-dynamic";
@@ -14,9 +15,10 @@ function sameSecret(provided: string, expected: string): boolean {
 }
 
 /**
- * Reintenta los webhooks pendientes de todos los espacios. Lo llama el
- * planificador externo (Sites no tiene disparadores propios), cada pocos
- * minutos. Requiere `Authorization: Bearer $WEBHOOK_RETRY_TOKEN`.
+ * Reintenta los webhooks pendientes de todos los espacios y los leads que el
+ * CRM no aceptó. Lo llama el planificador externo (Sites no tiene disparadores
+ * propios), cada pocos minutos. Requiere `Authorization: Bearer
+ * $WEBHOOK_RETRY_TOKEN`.
  */
 export async function POST(request: Request) {
   const token = await webhookRetryToken();
@@ -25,7 +27,7 @@ export async function POST(request: Request) {
       {
         ok: false,
         error:
-          "WEBHOOK_RETRY_TOKEN no está configurado. Añádelo en Sites → Secrets para reintentar los webhooks pendientes.",
+          "WEBHOOK_RETRY_TOKEN no está configurado. Añádelo en Sites → Secrets para reintentar los webhooks y los leads pendientes.",
       },
       { status: 503 },
     );
@@ -37,6 +39,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "Token no válido." }, { status: 401 });
   }
 
-  const summary = await retryPendingWebhooks();
-  return NextResponse.json({ ok: true, ...summary });
+  const webhooks = await retryPendingWebhooks();
+  const leads = await retryPendingLeads();
+  return NextResponse.json({ ok: true, ...webhooks, leads });
 }

@@ -338,6 +338,18 @@ CREATE TABLE IF NOT EXISTS webhook_outbox (
 );
 CREATE INDEX IF NOT EXISTS idx_webhook_outbox_due ON webhook_outbox(tenant_id, next_attempt_at);
 
+/* Leads del formulario Business que el CRM no aceptó: se guardan antes de
+   responder y se reintentan con espera creciente. */
+CREATE TABLE IF NOT EXISTS lead_outbox (
+  id TEXT PRIMARY KEY,
+  payload TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at TEXT NOT NULL,
+  last_error TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_lead_outbox_due ON lead_outbox(next_attempt_at);
+
 CREATE TABLE IF NOT EXISTS retention_policies (
   tenant_id TEXT NOT NULL,
   type TEXT NOT NULL,

@@ -1,5 +1,6 @@
 import { isSameOrigin } from "@/lib/auth";
 import { getAppOrigin } from "@/lib/env";
+import { enqueueLead, flushLeadQueue, LEAD_FLUSH_BUDGET_MS } from "@/lib/lead-queue";
 import { LEGAL_ENTITY } from "@/lib/legal-entity";
 import { createVolkernLead, volkernConfigured } from "@/lib/volkern";
 
@@ -104,7 +105,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const result = await createVolkernLead({
+  const lead = {
     nombre,
     email,
     telefono: whatsapp,
@@ -113,16 +114,31 @@ export async function POST(request: Request) {
     // contexto nuevo no borra cuándo ni desde dónde llegó la solicitud.
     notas: `Formulario web · plan Business · ${new Date().toISOString().slice(0, 10)}`,
     contextoProyecto: contexto,
-  });
+  };
+  const result = await createVolkernLead(lead);
   if (!result.ok) {
     // Rastro en los logs del Worker sin datos personales: si el CRM falla, el
     // lead no desaparece sin que nadie pueda verlo.
     console.error("contacto: el CRM no registró el lead", result.error);
-    return Response.json(
-      { error: `No pudimos registrar tu solicitud. Escríbenos a ${LEGAL_ENTITY.email}.` },
-      { status: 502 },
+    const saved = await enqueueLead(lead).then(
+      () => true,
+      (failure) => {
+        console.error("contacto: no se pudo guardar el lead", failure);
+        return false;
+      },
     );
+    if (!saved) {
+      return Response.json(
+        { error: `No pudimos registrar tu solicitud. Escríbenos a ${LEGAL_ENTITY.email}.` },
+        { status: 502 },
+      );
+    }
+    // Guardado: se entregará al CRM en el siguiente reintento. Para quien
+    // rellena el formulario, la solicitud ya está hecha.
+    return Response.json({ ok: true, queued: true }, { status: 201 });
   }
 
+  // El CRM responde: es buen momento para entregar también lo que quedó atrás.
+  await flushLeadQueue(Date.now() + LEAD_FLUSH_BUDGET_MS).catch(() => undefined);
   return Response.json({ ok: true }, { status: 201 });
 }
