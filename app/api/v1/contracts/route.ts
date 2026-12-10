@@ -85,15 +85,33 @@ export async function POST(request: Request) {
     data: body.data ?? {},
   });
   if (!result.ok) {
-    const failure = { error: result.error, errors: result.errors };
+    // El plan sin el modelo pide mejora de plan (402); la cuota agotada se
+    // reintenta cuando se renueva el periodo (429 + Retry-After). El resto son
+    // errores de validación (422).
+    const status =
+      result.code === "plan_type"
+        ? 402
+        : result.code === "quota"
+          ? 429
+          : 422;
+    const failure = { error: result.error, errors: result.errors, code: result.code };
+    const extraHeaders: Record<string, string> = {};
+    if (status === 429) {
+      // Segundos que quedan hasta el primer día del mes siguiente, cuando se
+      // renueva la cuota mensual.
+      const now = new Date();
+      const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1, 0, 0, 0));
+      const retryAfter = Math.max(Math.ceil((nextMonth.getTime() - now.getTime()) / 1000), 1);
+      extraHeaders["Retry-After"] = String(retryAfter);
+    }
     if (idempotency) {
       await completeIdempotency({
         ...idempotency,
-        status: 422,
+        status,
         body: JSON.stringify(failure, null, 2),
       });
     }
-    return json(failure, 422);
+    return json(failure, status, extraHeaders);
   }
 
   const db = tenantDb(auth.tenant);

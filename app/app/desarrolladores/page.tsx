@@ -352,6 +352,23 @@ X-RateLimit-Reset: 2026-12-10T12:01:00.000Z
         </p>
 
         <hr className="divider" />
+        <p className="label" style={{ marginBottom: 8 }}>Errores de plan y cuota</p>
+        <p className="small muted" style={{ marginBottom: 10 }}>
+          Al crear un contrato, si el modelo no está en el plan o se agotó la cuota mensual, la respuesta no es 422:
+        </p>
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr><th>Respuesta</th><th>Qué significa</th></tr>
+            </thead>
+            <tbody>
+              <tr><td className="mono small">402</td><td className="small">El plan actual no incluye ese modelo de contrato. Mejora el plan para usarlo.</td></tr>
+              <tr><td className="mono small">429</td><td className="small">Cuota mensual agotada. Espera lo que marque <code>Retry-After</code> (hasta el próximo mes) y repite.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <hr className="divider" />
         <p className="label" style={{ marginBottom: 8 }}>Reintentos sin duplicar</p>
         <p className="small muted" style={{ marginBottom: 10 }}>
           En <code>POST /api/v1/contracts</code> puedes mandar la cabecera{" "}

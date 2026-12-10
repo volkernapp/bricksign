@@ -82,6 +82,9 @@ export async function getPlan(id: string): Promise<Plan | null> {
 export interface PlanLimitResult {
   ok: boolean;
   reason?: string;
+  /** Código de error para la API: `plan_type` (el plan no incluye el modelo) o
+     `quota` (cuota mensual agotada). */
+  code?: "plan_type" | "quota";
 }
 
 export function checkContractAllowed(
@@ -93,12 +96,14 @@ export function checkContractAllowed(
   if (!allowed.includes(type)) {
     return {
       ok: false,
+      code: "plan_type",
       reason: `Tu plan ${plan.name} sólo permite estos contratos: ${allowed.join(", ") || "ninguno"}. Mejora a Premium para el resto de modelos.`,
     };
   }
   if (plan.max_contracts_month >= 0 && contractsThisMonth >= plan.max_contracts_month) {
     return {
       ok: false,
+      code: "quota",
       reason: `Has alcanzado el límite de ${plan.max_contracts_month} contratos al mes del plan ${plan.name}. Mejora tu plan para seguir creando contratos.`,
     };
   }

@@ -187,6 +187,8 @@ export interface CreateDraftResult {
   contractId?: string;
   error?: string;
   errors?: Record<string, string>;
+  /** Código de error para la API: `plan_type` o `quota`. */
+  code?: "plan_type" | "quota";
 }
 
 export async function createDraft(input: {
@@ -208,7 +210,7 @@ export async function createDraft(input: {
 
   const used = await contractsThisMonth(input.tenant);
   const limit = checkContractAllowed(input.plan, type.id, used);
-  if (!limit.ok) return { ok: false, error: limit.reason };
+  if (!limit.ok) return { ok: false, error: limit.reason, code: limit.code };
 
   const id = newId("c");
   const db = tenantDb(input.tenant);
