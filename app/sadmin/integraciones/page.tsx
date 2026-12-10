@@ -7,7 +7,7 @@ import { getAppOrigin } from "@/lib/env";
 import { encryptionKeySource, listIntegrations } from "@/lib/integrations";
 import { mailjetConfig } from "@/lib/mailjet";
 import { stripeConfig, stripeTaxDiagnosis } from "@/lib/stripe";
-import { webhookRetryToken } from "@/lib/webhooks";
+import { pendingWebhooks, webhookRetryToken } from "@/lib/webhooks";
 
 import { saveIntegrationAction, saveStripeModeAction } from "../actions";
 
@@ -43,6 +43,7 @@ export default async function IntegracionesPage({
   const tax = await stripeTaxDiagnosis(stripe);
   const taxReady = tax.taxStatus === "active" && tax.spainRegistered;
   const retryToken = await webhookRetryToken();
+  const pending = await pendingWebhooks();
   const modeLabel = stripe.mode === "test" ? "Test" : "Producción";
   const taxStatusLabel = TAX_STATUS_LABELS[tax.taxStatus ?? ""] ?? "desconocido";
 
@@ -216,10 +217,10 @@ export default async function IntegracionesPage({
 
         <Card
           title="Webhooks · reintentos"
-          description="Una llamada periódica reintenta los webhooks que no llegan, aunque el cliente no genere eventos nuevos. El secreto se lee de Sites → Secrets."
+          description="Una llamada periódica reintenta los webhooks que no llegan, aunque el cliente no genere eventos nuevos."
           action={
             <Badge tone={retryToken ? "ok" : "warn"}>
-              {retryToken ? "Preparada" : "Pendiente"}
+              {retryToken ? "Token puesto" : "Sin token"}
             </Badge>
           }
         >
@@ -228,17 +229,24 @@ export default async function IntegracionesPage({
             <code className="integration-key">WEBHOOK_RETRY_TOKEN</code>
           </div>
           <p className="tiny muted" style={{ marginTop: 12, wordBreak: "break-all" }}>
-            Llamada: <code className="integration-key">{origin}/api/internal/webhook-retry</code>
+            Llamada: <code className="integration-key">POST {origin}/api/internal/webhook-retry</code>
           </p>
           <p className="tiny muted" style={{ marginTop: 8 }}>
-            Cada 5 minutos, con la cabecera <code>Authorization: Bearer &lt;token&gt;</code>.
+            Cada pocos minutos, con la cabecera <code>Authorization: Bearer &lt;token&gt;</code>.
+          </p>
+          <div className="row-between" style={{ marginTop: 12 }}>
+            <span className="small muted">Entregas pendientes</span>
+            <span className="small strong">{pending.count}</span>
+          </div>
+          <p className="tiny muted" style={{ marginTop: 4 }}>
+            {pending.count ? `Próximo reintento: ${formatDateTime(pending.nextAt)}` : "Sin reintentos en cola."}
           </p>
           <div style={{ marginTop: 10 }}>
             {retryToken ? (
-              <Notice tone="ok">Token configurado. Solo falta la llamada periódica.</Notice>
+              <Notice tone="ok">Solo falta programar la llamada.</Notice>
             ) : (
               <Notice tone="warn" title="Falta el token">
-                Añade <code>WEBHOOK_RETRY_TOKEN</code> en Sites → Secrets. Sin él, la ruta responde 503.
+                Añádelo en Sites → Secrets. Sin el token, la ruta responde 503.
               </Notice>
             )}
           </div>

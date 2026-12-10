@@ -251,14 +251,17 @@ async function flushDue(tenantId: string, hook: WebhookRow, deadline: number): P
   }
 }
 
-/** Pendientes de un espacio: cuántos y cuándo toca el siguiente reintento. */
+/**
+ * Pendientes de un espacio, o de todos si no se indica ninguno: cuántos y
+ * cuándo toca el siguiente reintento.
+ */
 export async function pendingWebhooks(
-  tenantId: string,
+  tenantId?: string,
 ): Promise<{ count: number; nextAt: string | null }> {
   await ensureSchema();
   const row = await one<{ n: number; next: string | null }>(
-    `SELECT COUNT(*) AS n, MIN(next_attempt_at) AS next FROM webhook_outbox WHERE tenant_id = ?`,
-    [tenantId],
+    `SELECT COUNT(*) AS n, MIN(next_attempt_at) AS next FROM webhook_outbox ${tenantId ? "WHERE tenant_id = ?" : ""}`,
+    tenantId ? [tenantId] : [],
   );
   // Con la cola vacía, COUNT da 0 y MIN da NULL: no hay nada más que mirar.
   return { count: Number(row?.n ?? 0), nextAt: row?.next ?? null };
