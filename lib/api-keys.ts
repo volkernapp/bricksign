@@ -114,8 +114,9 @@ export function isTenantCaller(
   return caller.kind === "tenant";
 }
 
-export function json(data: unknown, status = 200, extraHeaders: Record<string, string> = {}) {
-  return new Response(JSON.stringify(data, null, 2), {
+/** Respuesta JSON ya serializada: sirve para repetir un cuerpo guardado. */
+export function jsonText(body: string, status = 200, extraHeaders: Record<string, string> = {}) {
+  return new Response(body, {
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
@@ -123,4 +124,8 @@ export function json(data: unknown, status = 200, extraHeaders: Record<string, s
       ...extraHeaders,
     },
   });
+}
+
+export function json(data: unknown, status = 200, extraHeaders: Record<string, string> = {}) {
+  return jsonText(JSON.stringify(data, null, 2), status, extraHeaders);
 }

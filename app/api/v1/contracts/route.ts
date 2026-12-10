@@ -1,5 +1,7 @@
-import { authenticateApiKey, json } from "@/lib/api-keys";
+import { authenticateApiKey, json, jsonText } from "@/lib/api-keys";
 import { createDraft } from "@/lib/contract-service";
+import { sha256Hex } from "@/lib/hash";
+import { claimIdempotency, completeIdempotency } from "@/lib/idempotency";
 import { consumeRateLimit, rateLimitExceeded, rateLimitHeaders } from "@/lib/rate-limit";
 import { tenantPlan, tenantDb } from "@/lib/tenants";
 import type { ContractTypeId } from "@/lib/tenant-db";
@@ -47,11 +49,36 @@ export async function POST(request: Request) {
 
   let body: { type?: string; data?: Record<string, unknown> };
   try {
-    body = await request.json();
+    body = (await request.json()) as { type?: string; data?: Record<string, unknown> };
   } catch {
     return json({ error: "JSON no válido." }, 400);
   }
   if (!body.type) return json({ error: "Falta `type`." }, 400);
+
+  // Con Idempotency-Key, un reintento devuelve la respuesta de la primera
+  // llamada en vez de crear otro contrato.
+  const idempotencyKey = (request.headers.get("idempotency-key") ?? "").trim();
+  const idempotency = idempotencyKey
+    ? {
+        scope: `tenant:${auth.key.id}`,
+        key: idempotencyKey,
+        requestHash: await sha256Hex(JSON.stringify(body)),
+      }
+    : null;
+  if (idempotency) {
+    const claim = await claimIdempotency(idempotency);
+    if (claim.kind === "replay") return jsonText(claim.body, claim.status, rateLimitHeaders(quota));
+    if (claim.kind === "conflict") {
+      return json({ error: "La Idempotency-Key ya se usó con otro contenido." }, 422);
+    }
+    if (claim.kind === "in_flight") {
+      return json(
+        { error: "Ya hay una petición en curso con esa Idempotency-Key." },
+        409,
+        { "Retry-After": "1" },
+      );
+    }
+  }
 
   const result = await createDraft({
     tenant: auth.tenant,
@@ -61,19 +88,33 @@ export async function POST(request: Request) {
     typeId: body.type as ContractTypeId,
     data: body.data ?? {},
   });
-  if (!result.ok) return json({ error: result.error, errors: result.errors }, 422);
+  if (!result.ok) {
+    const failure = { error: result.error, errors: result.errors };
+    if (idempotency) {
+      await completeIdempotency({
+        ...idempotency,
+        status: 422,
+        body: JSON.stringify(failure, null, 2),
+      });
+    }
+    return json(failure, 422);
+  }
 
   const db = tenantDb(auth.tenant);
   const created = result.contractId ? await db.get(result.contractId) : null;
-  return json(
-    {
-      id: result.contractId,
-      status: created?.status ?? "draft",
-      title: created?.title,
-      doc_hash: created?.doc_hash,
-      url: `/app/contratos/${result.contractId}`,
-    },
-    201,
-    rateLimitHeaders(quota),
-  );
+  const payload = {
+    id: result.contractId,
+    status: created?.status ?? "draft",
+    title: created?.title,
+    doc_hash: created?.doc_hash,
+    url: `/app/contratos/${result.contractId}`,
+  };
+  if (idempotency) {
+    await completeIdempotency({
+      ...idempotency,
+      status: 201,
+      body: JSON.stringify(payload, null, 2),
+    });
+  }
+  return json(payload, 201, rateLimitHeaders(quota));
 }

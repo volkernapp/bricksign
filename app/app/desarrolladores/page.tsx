@@ -12,7 +12,7 @@ import {
   TENANT_RATE_LIMIT_PER_MINUTE,
 } from "@/lib/rate-limit";
 
-import { getWebhook, listDeliveries, WEBHOOK_EVENTS } from "@/lib/webhooks";
+import { getWebhook, listDeliveries, pendingWebhooks, WEBHOOK_EVENTS } from "@/lib/webhooks";
 
 import {
   createKeyAction,
@@ -36,6 +36,10 @@ export default async function DesarrolladoresPage({
   const origin = await getAppOrigin();
   const hook = await getWebhook(tenant.id).catch(() => null);
   const deliveries = await listDeliveries(tenant.id, 8).catch(() => []);
+  const pending = await pendingWebhooks(tenant.id).catch(() => ({ count: 0, nextAt: null }));
+  const pendingLabel = pending.count
+    ? `${pending.count} ${pending.count === 1 ? "entrega pendiente" : "entregas pendientes"} · próximo reintento ${formatDateTime(pending.nextAt)}`
+    : "Sin entregas pendientes.";
 
   return (
     <>
@@ -200,6 +204,12 @@ Herramientas:
             </SubmitButton>
           </form>
 
+          <p className="tiny muted" style={{ marginTop: 10 }}>
+            Cada evento lleva <code>event_id</code> en el cuerpo y la misma cabecera{" "}
+            <code>X-BrickSign-Event-Id</code>. Si un envío falla se reintenta, así que el mismo id puede llegar
+            más de una vez: guárdalo y descarta las entregas repetidas.
+          </p>
+
           {hook ? (
             <>
               <hr className="divider" />
@@ -218,6 +228,9 @@ Herramientas:
                 {hook.last_at
                   ? `${formatDateTime(hook.last_at)} · ${hook.last_status ?? "sin respuesta"}`
                   : "todavía ninguno"}
+              </p>
+              <p className="tiny muted" style={{ marginTop: 4 }}>
+                {pendingLabel}
               </p>
               <div className="row" style={{ gap: 8, marginTop: 10 }}>
                 <form action={testWebhookAction}>

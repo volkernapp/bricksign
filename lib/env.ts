@@ -71,6 +71,8 @@ export type AppEnv = {
   TSA_TOKEN?: string;
   /** Bearer token the external scheduler sends to /api/internal/norm-watch. */
   NORM_WATCH_TOKEN?: string;
+  /** Bearer token the external scheduler sends to /api/internal/webhook-retry. */
+  WEBHOOK_RETRY_TOKEN?: string;
 };
 
 const FALLBACK_KEYS = [
@@ -92,6 +94,7 @@ const FALLBACK_KEYS = [
   "SIGNING_PRIVATE_KEY",
   "SUPERADMIN_EMAILS",
   "NORM_WATCH_TOKEN",
+  "WEBHOOK_RETRY_TOKEN",
   "TSA_URL",
   "TSA_USERNAME",
   "TSA_PASSWORD",

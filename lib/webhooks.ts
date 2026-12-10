@@ -1,4 +1,5 @@
 import { all, ensureSchema, newId, nowIso, one, run } from "./db";
+import { getAppEnv } from "./env";
 
 /**
  * Outbound webhooks for portals and CRMs: one endpoint per workspace, signed
@@ -68,6 +69,9 @@ const DELIVERY_BUDGET_MS = 5000;
 const BACKOFF_MS = [30_000, 300_000, 1_800_000, 7_200_000, 86_400_000];
 /** Entregas pendientes que se reintentan al vuelo en cada petición. */
 const FLUSH_LIMIT = 3;
+/** Filas y tiempo máximos de una pasada de la tarea programada. */
+const RETRY_TASK_LIMIT = 20;
+const RETRY_TASK_BUDGET_MS = 20_000;
 
 function randomSecret(): string {
   return `whsec_${[...crypto.getRandomValues(new Uint8Array(24))]
@@ -247,6 +251,25 @@ async function flushDue(tenantId: string, hook: WebhookRow, deadline: number): P
   }
 }
 
+/** Pendientes de un espacio: cuántos y cuándo toca el siguiente reintento. */
+export async function pendingWebhooks(
+  tenantId: string,
+): Promise<{ count: number; nextAt: string | null }> {
+  await ensureSchema();
+  const row = await one<{ n: number; next: string | null }>(
+    `SELECT COUNT(*) AS n, MIN(next_attempt_at) AS next FROM webhook_outbox WHERE tenant_id = ?`,
+    [tenantId],
+  );
+  // Con la cola vacía, COUNT da 0 y MIN da NULL: no hay nada más que mirar.
+  return { count: Number(row?.n ?? 0), nextAt: row?.next ?? null };
+}
+
+/** Token con el que el planificador llama a `/api/internal/webhook-retry`. */
+export async function webhookRetryToken(): Promise<string | null> {
+  const value = (await getAppEnv()).WEBHOOK_RETRY_TOKEN?.trim();
+  return value || null;
+}
+
 /**
  * Guarda el evento, lo entrega y, con lo que quede de la petición, reintenta
  * los pendientes del mismo espacio.
@@ -292,6 +315,42 @@ export async function deliverWebhook(
   await flushDue(tenantId, hook, deadline);
 
   return result;
+}
+
+/**
+ * Reintenta las entregas vencidas de todos los espacios, para la tarea
+ * programada: así un CRM caído se recupera aunque su cliente no genere
+ * eventos nuevos. Los espacios con el webhook apagado se quedan esperando.
+ */
+export async function retryPendingWebhooks(): Promise<{
+  checked: number;
+  delivered: number;
+  pending: number;
+}> {
+  await ensureSchema();
+  const deadline = Date.now() + RETRY_TASK_BUDGET_MS;
+  const due = await all<OutboxRow>(
+    `SELECT o.* FROM webhook_outbox o
+       JOIN webhooks w ON w.tenant_id = o.tenant_id AND w.enabled = 1
+      WHERE o.next_attempt_at <= ?
+      ORDER BY o.next_attempt_at
+      LIMIT ?`,
+    [nowIso(), RETRY_TASK_LIMIT],
+  );
+
+  let delivered = 0;
+  for (const row of due) {
+    if (Date.now() >= deadline) break;
+    const hook = await getWebhook(row.tenant_id);
+    if (!hook || !hook.enabled) continue;
+    const result = await postEvent(hook, row, deadline);
+    await release(row, result);
+    await recordDelivery(hook, row.tenant_id, row.event, result, result.ok);
+    if (result.ok) delivered += 1;
+  }
+
+  const left = await one<{ n: number }>(`SELECT COUNT(*) AS n FROM webhook_outbox`);
+  return { checked: due.length, delivered, pending: Number(left?.n ?? 0) };
 }
 
 /**
