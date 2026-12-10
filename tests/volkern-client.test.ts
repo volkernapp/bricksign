@@ -15,7 +15,7 @@ function stubFetch(body: string, status = 200): void {
     new Response(body, { status, headers: { "Content-Type": "application/json" } })) as typeof fetch;
 }
 
-test("un 200 que no es JSON-RPC no se da por bueno", async () => {
+test("un 2xx que no es JSON no se da por bueno", async () => {
   stubFetch("<html>Just a moment…</html>");
   try {
     const result = await createVolkernLead({ nombre: "Ana", email: "ana@example.test" });
@@ -25,25 +25,8 @@ test("un 200 que no es JSON-RPC no se da por bueno", async () => {
   }
 });
 
-test("un 200 sin result tampoco confirma la creación", async () => {
-  stubFetch(JSON.stringify({ jsonrpc: "2.0", id: "1" }));
-  try {
-    const result = await createVolkernLead({ nombre: "Ana", email: "ana@example.test" });
-    assert.equal(result.ok, false);
-    assert.match(result.error ?? "", /no confirmó/i);
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
-});
-
-test("un error de la herramienta se reporta con su mensaje", async () => {
-  stubFetch(
-    JSON.stringify({
-      jsonrpc: "2.0",
-      id: "1",
-      result: { isError: true, content: [{ type: "text", text: "email inválido" }] },
-    }),
-  );
+test("un error del CRM se reporta con su mensaje", async () => {
+  stubFetch(JSON.stringify({ error: "email inválido" }), 422);
   try {
     const result = await createVolkernLead({ nombre: "Ana", email: "ana@example.test" });
     assert.equal(result.ok, false);
@@ -53,17 +36,40 @@ test("un error de la herramienta se reporta con su mensaje", async () => {
   }
 });
 
-test("un result correcto confirma la creación", async () => {
-  stubFetch(
-    JSON.stringify({
-      jsonrpc: "2.0",
-      id: "1",
-      result: { content: [{ type: "text", text: "Lead creado" }] },
-    }),
-  );
+test("un error sin cuerpo trae el código de estado", async () => {
+  stubFetch("", 500);
   try {
     const result = await createVolkernLead({ nombre: "Ana", email: "ana@example.test" });
+    assert.equal(result.ok, false);
+    assert.match(result.error ?? "", /500/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("el alta va a POST /leads sin estado y confirma con 2xx", async () => {
+  let seen: { url: string; method?: string; body?: string } | null = null;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    seen = { url: String(input), method: init?.method, body: String(init?.body ?? "") };
+    return new Response(JSON.stringify({ id: "lead_1", nombre: "Ana" }), {
+      status: 201,
+      headers: { "Content-Type": "application/json" },
+    });
+  }) as typeof fetch;
+
+  try {
+    const result = await createVolkernLead({
+      nombre: "Ana",
+      email: "ana@example.test",
+      telefono: "+34 600 000 000",
+      empresa: "Agencia",
+    });
+
     assert.equal(result.ok, true);
+    assert.equal(seen!.url, "https://volkern.app/api/leads");
+    assert.equal(seen!.method, "POST");
+    assert.equal(JSON.parse(seen!.body!).nombre, "Ana");
+    assert.equal("estado" in JSON.parse(seen!.body!), false, "no toca el estado del lead");
   } finally {
     globalThis.fetch = originalFetch;
   }

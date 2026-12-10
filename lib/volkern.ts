@@ -1,13 +1,11 @@
 import { getAppEnv } from "./env";
 
 /**
- * Servidor MCP del CRM (Volkern). El JSON-RPC viaja por HTTP POST y la clave
- * vive en Sites → Secrets: nunca en el navegador ni en el repositorio.
+ * API REST del CRM (Volkern). El alta busca por email y teléfono antes de
+ * crear, así que un email repetido actualiza el lead en vez de duplicarlo.
+ * La clave vive en Sites → Secrets: nunca en el navegador ni en el repositorio.
  */
-export const VOLKERN_MCP_URL = "https://volkern.app/mcp";
-
-/** Herramienta que crea (o actualiza, si el email ya existe) un lead. */
-const CREATE_LEAD_TOOL = "volkern_create_lead";
+export const VOLKERN_API_URL = "https://volkern.app/api";
 
 export interface VolkernLead {
   nombre: string;
@@ -18,14 +16,17 @@ export interface VolkernLead {
   contextoProyecto?: string;
 }
 
-export function volkernLeadArguments(lead: VolkernLead): Record<string, unknown> {
+/**
+ * Cuerpo del alta. Sin `estado`: al crear, el CRM pone «nuevo»; al actualizar
+ * un email que ya existe, no mueve la etapa del lead.
+ */
+export function volkernLeadBody(lead: VolkernLead): Record<string, unknown> {
   return {
     nombre: lead.nombre,
     email: lead.email,
     ...(lead.telefono ? { telefono: lead.telefono } : {}),
     ...(lead.empresa ? { empresa: lead.empresa } : {}),
     canal: "web",
-    estado: "nuevo",
     etiquetas: ["bricksign", "plan-business"],
     ...(lead.notas ? { notas: lead.notas } : {}),
     ...(lead.contextoProyecto ? { contextoProyecto: lead.contextoProyecto } : {}),
@@ -38,17 +39,12 @@ export async function volkernConfigured(): Promise<boolean> {
   return Boolean(env.VOLKERN_API_KEY);
 }
 
-interface JsonRpcResponse {
-  result?: {
-    isError?: boolean;
-    content?: Array<{ type?: string; text?: string }>;
-  } | null;
-  error?: { message?: string };
-}
-
-function errorText(payload: JsonRpcResponse | null): string {
-  const content = payload?.result?.content?.find((item) => typeof item.text === "string");
-  return content?.text?.slice(0, 300) ?? "El CRM rechazó la solicitud.";
+function detail(payload: Record<string, unknown> | null): string | null {
+  for (const key of ["error", "message"]) {
+    const value = payload?.[key];
+    if (typeof value === "string" && value.trim()) return value.trim().slice(0, 300);
+  }
+  return null;
 }
 
 /**
@@ -65,7 +61,7 @@ export async function createVolkernLead(
   }
 
   try {
-    const response = await fetch(VOLKERN_MCP_URL, {
+    const response = await fetch(`${VOLKERN_API_URL}/leads`, {
       method: "POST",
       // Sin límite, un CRM lento deja la petición colgada hasta que la corta la
       // plataforma: el usuario ve un error de red y no sabe si el lead entró.
@@ -73,33 +69,30 @@ export async function createVolkernLead(
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
-        Accept: "application/json, text/event-stream",
+        Accept: "application/json",
       },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: `bricksign-${crypto.randomUUID()}`,
-        method: "tools/call",
-        params: { name: CREATE_LEAD_TOOL, arguments: volkernLeadArguments(lead) },
-      }),
+      body: JSON.stringify(volkernLeadBody(lead)),
     });
 
-    const payload = (await response.json().catch(() => null)) as JsonRpcResponse | null;
+    const text = await response.text();
+    let payload: Record<string, unknown> | null = null;
+    try {
+      const parsed = text ? (JSON.parse(text) as unknown) : null;
+      payload = parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : null;
+    } catch {
+      payload = null;
+    }
+
     if (!response.ok) {
-      return { ok: false, error: `El CRM respondió con un error ${response.status}.` };
+      return {
+        ok: false,
+        error: detail(payload) ?? `El CRM respondió con un error ${response.status}.`,
+      };
     }
-    if (!payload) {
-      // Un 200 que no es JSON-RPC (desafío del CDN, página de error, cuerpo
-      // vacío) no confirma nada: darlo por bueno perdía el lead en silencio.
+    if (text && !payload) {
+      // Un 2xx que no es JSON (desafío del CDN, página de error) no confirma
+      // nada: darlo por bueno perdía el lead en silencio.
       return { ok: false, error: "El CRM no devolvió una respuesta válida." };
-    }
-    if (payload.error) {
-      return { ok: false, error: payload.error.message ?? "El CRM rechazó la solicitud." };
-    }
-    if (payload.result?.isError) {
-      return { ok: false, error: errorText(payload) };
-    }
-    if (!payload.result || typeof payload.result !== "object") {
-      return { ok: false, error: "El CRM no confirmó la creación del lead." };
     }
     return { ok: true };
   } catch {
