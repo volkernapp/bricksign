@@ -38,7 +38,16 @@ export async function GET(
       route: new URL(request.url).pathname,
     });
   }
-  if (!tenant) return json({ error: "Cuenta no encontrada." }, 404);
+  // La clave de plataforma atiende a cualquier cuenta: si no existe, se
+  // responde 409 para que Volkern lo traduzca a "todavía no está dada de
+  // alta". Con clave de cuenta se mantiene 404 para no revelar cuentas
+  // ajenas.
+  if (!tenant) {
+    return json(
+      { error: "Cuenta no encontrada." },
+      caller.kind === "platform" ? 409 : 404,
+    );
+  }
 
   const [plan, usados, keyStatus, mailjet] = await Promise.all([
     tenantPlan(tenant),

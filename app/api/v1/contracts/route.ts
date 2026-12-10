@@ -1,9 +1,11 @@
-import { authenticateApiKey, json, jsonText } from "@/lib/api-keys";
+import { authenticateApiRequest, authenticateApiKey, isTenantCaller, json, jsonText } from "@/lib/api-keys";
 import { createDraft } from "@/lib/contract-service";
 import { sha256Hex } from "@/lib/hash";
 import { claimIdempotency, completeIdempotency } from "@/lib/idempotency";
 import { consumeRateLimit, rateLimitExceeded, rateLimitHeaders } from "@/lib/rate-limit";
-import { tenantPlan, tenantDb } from "@/lib/tenants";
+import { getTenantByExternalId, tenantPlan, tenantDb, type TenantRow } from "@/lib/tenants";
+import { recordPlatformUse } from "@/lib/platform-keys";
+import type { Plan } from "@/lib/plans";
 import type { ContractTypeId } from "@/lib/tenant-db";
 
 export const dynamic = "force-dynamic";
@@ -40,27 +42,70 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const auth = await authenticateApiKey(request);
-  if (!auth) return json({ error: "Clave de API no válida o revocada." }, 401);
-  const quota = await consumeRateLimit("tenant", auth.key.id);
-  if (!quota.allowed) return rateLimitExceeded(quota);
-  const plan = await tenantPlan(auth.tenant);
-  if (!plan.api_access) return json({ error: "El plan actual no incluye acceso a la API." }, 403);
+  const caller = await authenticateApiRequest(request);
+  if (!caller) return json({ error: "Clave de API no válida o revocada." }, 401);
 
-  let body: { type?: string; data?: Record<string, unknown> };
+  // Rate limit por tipo de clave: plataforma 600/min, cuenta 60/min.
+  const rateKind = caller.kind === "platform" ? "platform" : "tenant";
+  const rateKey = caller.key.id;
+  const quota = await consumeRateLimit(rateKind, rateKey);
+  if (!quota.allowed) return rateLimitExceeded(quota);
+
+  let body: { type?: string; data?: Record<string, unknown>; external_id?: string };
   try {
-    body = (await request.json()) as { type?: string; data?: Record<string, unknown> };
+    body = (await request.json()) as {
+      type?: string;
+      data?: Record<string, unknown>;
+      external_id?: string;
+    };
   } catch {
     return json({ error: "JSON no válido." }, 400);
   }
   if (!body.type) return json({ error: "Falta `type`." }, 400);
+
+  // Resolver la cuenta. La clave de plataforma la identifica por `external_id`
+  // en el cuerpo; la de cuenta usa la suya propia y exige `plan.api_access`.
+  let tenant: TenantRow | null = null;
+  let plan: Plan | null = null;
+  if (caller.kind === "platform") {
+    const externalId = String(body.external_id ?? "").trim();
+    if (!externalId) {
+      return json({ error: "Falta `external_id`." }, 400);
+    }
+    tenant = await getTenantByExternalId(externalId);
+    if (!tenant) {
+      await recordPlatformUse({
+        keyId: caller.key.id,
+        tenantId: null,
+        route: new URL(request.url).pathname,
+      });
+      return json({ error: "Cuenta no encontrada." }, 404);
+    }
+    plan = await tenantPlan(tenant);
+    await recordPlatformUse({
+      keyId: caller.key.id,
+      tenantId: tenant.id,
+      route: new URL(request.url).pathname,
+    });
+  } else {
+    if (isTenantCaller(caller)) {
+      const callerPlan = await tenantPlan(caller.tenant);
+      if (!callerPlan.api_access) {
+        return json({ error: "El plan actual no incluye acceso a la API." }, 403);
+      }
+      tenant = caller.tenant;
+      plan = callerPlan;
+    } else {
+      return json({ error: "Clave de API no válida o revocada." }, 401);
+    }
+  }
 
   // Con Idempotency-Key, un reintento devuelve la respuesta de la primera
   // llamada en vez de crear otro contrato.
   const idempotencyKey = (request.headers.get("idempotency-key") ?? "").trim();
   const idempotency = idempotencyKey
     ? {
-        scope: `tenant:${auth.key.id}`,
+        scope: caller.kind === "platform" ? `platform:${caller.key.id}:${tenant!.id}` : `tenant:${caller.key.id}`,
         key: idempotencyKey,
         requestHash: await sha256Hex(JSON.stringify(body)),
       }
@@ -76,11 +121,13 @@ export async function POST(request: Request) {
     }
   }
 
+  if (!tenant || !plan) return json({ error: "Cuenta no encontrada." }, 404);
+
   const result = await createDraft({
-    tenant: auth.tenant,
+    tenant,
     plan,
-    userSub: `api:${auth.key.id}`,
-    userName: auth.key.name,
+    userSub: `api:${caller.key.id}`,
+    userName: caller.key.name,
     typeId: body.type as ContractTypeId,
     data: body.data ?? {},
   });
@@ -114,7 +161,7 @@ export async function POST(request: Request) {
     return json(failure, status, extraHeaders);
   }
 
-  const db = tenantDb(auth.tenant);
+  const db = tenantDb(tenant);
   const created = result.contractId ? await db.get(result.contractId) : null;
   const payload = {
     id: result.contractId,
