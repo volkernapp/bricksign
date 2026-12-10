@@ -166,6 +166,19 @@ CREATE TABLE IF NOT EXISTS api_rate_limits (
   PRIMARY KEY (kind, key_id)
 );
 
+/* Respuesta guardada de una petición con Idempotency-Key: el reintento con la
+   misma clave y el mismo cuerpo devuelve esa respuesta, sin repetir la
+   operación. Un status 0 marca una petición que todavía está en curso. */
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+  scope TEXT NOT NULL,
+  idem_key TEXT NOT NULL,
+  request_hash TEXT NOT NULL,
+  status INTEGER NOT NULL DEFAULT 0,
+  body TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (scope, idem_key)
+);
+
 CREATE TABLE IF NOT EXISTS integrations (
   id TEXT PRIMARY KEY,
   label TEXT NOT NULL,
@@ -307,6 +320,22 @@ CREATE TABLE IF NOT EXISTS webhook_deliveries (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_tenant ON webhook_deliveries(tenant_id, created_at DESC);
+
+/* Entregas pendientes de webhook: el cuerpo se guarda tal cual, con su event_id,
+   y se reintenta en la siguiente petición del mismo espacio. */
+CREATE TABLE IF NOT EXISTS webhook_outbox (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  event TEXT NOT NULL,
+  event_id TEXT NOT NULL,
+  body TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at TEXT NOT NULL,
+  last_status INTEGER,
+  last_error TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_webhook_outbox_due ON webhook_outbox(tenant_id, next_attempt_at);
 
 CREATE TABLE IF NOT EXISTS retention_policies (
   tenant_id TEXT NOT NULL,
