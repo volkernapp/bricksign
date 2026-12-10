@@ -3,6 +3,7 @@ import { currentPeriod } from "@/lib/db";
 import { mailjetConfig } from "@/lib/mailjet";
 import { planAllowedTypes } from "@/lib/plans";
 import { recordPlatformUse } from "@/lib/platform-keys";
+import { rateLimitResponse } from "@/lib/rate-limit";
 import { signingKeyStatus } from "@/lib/signature-engine";
 import { contractsThisMonth, getTenantByExternalId, tenantPlan } from "@/lib/tenants";
 
@@ -14,6 +15,8 @@ export async function GET(
 ) {
   const caller = await authenticateApiRequest(request);
   if (!caller) return json({ error: "Clave de API no válida o revocada." }, 401);
+  const limited = await rateLimitResponse(caller.kind, caller.key.id);
+  if (limited) return limited;
   if (isTenantCaller(caller)) {
     const callerPlan = await tenantPlan(caller.tenant);
     if (!callerPlan.api_access) {

@@ -1,6 +1,7 @@
 import { authenticateApiRequest, isTenantCaller, json } from "@/lib/api-keys";
 import { getPlans, planAllowedTypes } from "@/lib/plans";
 import { recordPlatformUse } from "@/lib/platform-keys";
+import { rateLimitResponse } from "@/lib/rate-limit";
 import { tenantPlan } from "@/lib/tenants";
 
 export const dynamic = "force-dynamic";
@@ -8,6 +9,8 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const caller = await authenticateApiRequest(request);
   if (!caller) return json({ error: "Clave de API no válida o revocada." }, 401);
+  const limited = await rateLimitResponse(caller.kind, caller.key.id);
+  if (limited) return limited;
   if (isTenantCaller(caller)) {
     const plan = await tenantPlan(caller.tenant);
     if (!plan.api_access) {

@@ -155,6 +155,17 @@ CREATE TABLE IF NOT EXISTS platform_key_usage (
 );
 CREATE INDEX IF NOT EXISTS idx_platform_key_usage_key ON platform_key_usage(key_id, created_at DESC);
 
+/* Contador de peticiones por clave y por minuto: una fila por clave, con la
+   ventana en curso. Hay dos clases de clave, la de plataforma y la de cuenta,
+   y cada una lleva su propio contador y su límite. */
+CREATE TABLE IF NOT EXISTS api_rate_limits (
+  kind TEXT NOT NULL,
+  key_id TEXT NOT NULL,
+  window_start INTEGER NOT NULL,
+  count INTEGER NOT NULL,
+  PRIMARY KEY (kind, key_id)
+);
+
 CREATE TABLE IF NOT EXISTS integrations (
   id TEXT PRIMARY KEY,
   label TEXT NOT NULL,
