@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { ensureSchema, run } from "../lib/db";
-import { claimIdempotency, completeIdempotency } from "../lib/idempotency";
+import { all, ensureSchema, run } from "../lib/db";
+import { claimIdempotency, completeIdempotency, IDEMPOTENCY_TTL_MS } from "../lib/idempotency";
 import { useTestEnv } from "./helpers/fake-env";
 
 useTestEnv();
@@ -45,6 +45,37 @@ test("la misma clave con otro contenido se rechaza", async () => {
   await completeIdempotency({ scope: "s", key: "k", status: 201, body: BODY });
 
   assert.equal((await claimIdempotency({ scope: "s", key: "k", requestHash: "h2" })).kind, "conflict");
+});
+
+test("una clave caducada no devuelve la respuesta vieja", async () => {
+  await clear();
+  const t0 = Date.UTC(2026, 0, 1, 12, 0, 0);
+  const input = { scope: "s", key: "k", requestHash: "h" };
+
+  assert.equal((await claimIdempotency({ ...input, now: t0 })).kind, "new");
+  await completeIdempotency({ scope: input.scope, key: input.key, status: 201, body: BODY });
+
+  const within = await claimIdempotency({ ...input, now: t0 + IDEMPOTENCY_TTL_MS - 1000 });
+  assert.equal(within.kind, "replay", "antes de 24 h sigue guardada");
+
+  const expired = await claimIdempotency({ ...input, now: t0 + IDEMPOTENCY_TTL_MS + 1000 });
+  assert.equal(expired.kind, "new", "pasadas 24 h estrena petición");
+});
+
+test("al guardar una clave nueva se borran las caducadas", async () => {
+  await clear();
+  const t0 = Date.UTC(2026, 0, 1, 12, 0, 0);
+  await claimIdempotency({ scope: "s", key: "vieja", requestHash: "h", now: t0 });
+
+  await claimIdempotency({
+    scope: "s",
+    key: "nueva",
+    requestHash: "h",
+    now: t0 + IDEMPOTENCY_TTL_MS + 1000,
+  });
+
+  const rows = await all<{ idem_key: string }>(`SELECT idem_key FROM idempotency_keys`);
+  assert.deepEqual(rows.map((row) => row.idem_key), ["nueva"]);
 });
 
 test("una petición en curso no deja entrar a la segunda", async () => {

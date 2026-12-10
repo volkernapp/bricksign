@@ -72,11 +72,7 @@ export async function POST(request: Request) {
       return json({ error: "La Idempotency-Key ya se usó con otro contenido." }, 422);
     }
     if (claim.kind === "in_flight") {
-      return json(
-        { error: "Ya hay una petición en curso con esa Idempotency-Key." },
-        409,
-        { "Retry-After": "1" },
-      );
+      return json({ error: "Ya hay una petición en curso con esa Idempotency-Key." }, 409);
     }
   }
 

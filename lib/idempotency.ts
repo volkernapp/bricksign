@@ -1,4 +1,4 @@
-import { ensureSchema, nowIso, one, run, runResult } from "./db";
+import { ensureSchema, one, run, runResult } from "./db";
 
 /**
  * Memoria de `Idempotency-Key`: guarda la respuesta de una petición para que un
@@ -6,8 +6,11 @@ import { ensureSchema, nowIso, one, run, runResult } from "./db";
  * vez de repetir la operación.
  *
  * La clave se busca por `scope` y `idem_key`, así que dos integradores pueden
- * usar el mismo texto sin chocar.
+ * usar el mismo texto sin chocar. Caduca a las 24 h: una clave reutilizada más
+ * tarde estrena petición, y las filas viejas se borran al guardar una nueva.
  */
+
+export const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 
 export type IdempotencyClaim =
   | { kind: "new" }
@@ -19,6 +22,7 @@ interface IdempotencyRow {
   request_hash: string;
   status: number;
   body: string;
+  created_at: string;
 }
 
 /**
@@ -30,21 +34,43 @@ export async function claimIdempotency(input: {
   scope: string;
   key: string;
   requestHash: string;
+  now?: number;
 }): Promise<IdempotencyClaim> {
   await ensureSchema();
-  const inserted = await runResult(
-    `INSERT INTO idempotency_keys (scope, idem_key, request_hash, status, body, created_at)
-     VALUES (?, ?, ?, 0, '', ?)
-     ON CONFLICT(scope, idem_key) DO NOTHING`,
-    [input.scope, input.key, input.requestHash, nowIso()],
-  );
-  if (Number(inserted.meta?.changes ?? 0) > 0) return { kind: "new" };
+  const now = input.now ?? Date.now();
+  const insert = () =>
+    runResult(
+      `INSERT INTO idempotency_keys (scope, idem_key, request_hash, status, body, created_at)
+       VALUES (?, ?, ?, 0, '', ?)
+       ON CONFLICT(scope, idem_key) DO NOTHING`,
+      [input.scope, input.key, input.requestHash, new Date(now).toISOString()],
+    );
+
+  if (Number((await insert()).meta?.changes ?? 0) > 0) {
+    // Limpieza barata: las claves fuera de plazo ya no sirven a nadie.
+    await run(`DELETE FROM idempotency_keys WHERE created_at < ?`, [
+      new Date(now - IDEMPOTENCY_TTL_MS).toISOString(),
+    ]);
+    return { kind: "new" };
+  }
 
   const row = await one<IdempotencyRow>(
-    `SELECT request_hash, status, body FROM idempotency_keys WHERE scope = ? AND idem_key = ?`,
+    `SELECT request_hash, status, body, created_at
+       FROM idempotency_keys WHERE scope = ? AND idem_key = ?`,
     [input.scope, input.key],
   );
   if (!row) return { kind: "new" };
+
+  if (Date.parse(row.created_at) + IDEMPOTENCY_TTL_MS <= now) {
+    await run(
+      `DELETE FROM idempotency_keys WHERE scope = ? AND idem_key = ? AND created_at = ?`,
+      [input.scope, input.key, row.created_at],
+    );
+    const fresh = await insert();
+    // Si otra petición se adelantó, la clave vuelve a estar en curso.
+    return Number(fresh.meta?.changes ?? 0) > 0 ? { kind: "new" } : { kind: "in_flight" };
+  }
+
   if (row.request_hash !== input.requestHash) return { kind: "conflict" };
   if (!row.status) return { kind: "in_flight" };
   return { kind: "replay", status: row.status, body: row.body };

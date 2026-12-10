@@ -173,11 +173,12 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
   scope TEXT NOT NULL,
   idem_key TEXT NOT NULL,
   request_hash TEXT NOT NULL,
-  status INTEGER NOT NULL DEFAULT 0,
-  body TEXT NOT NULL DEFAULT '',
+  status INTEGER NOT NULL,
+  body TEXT NOT NULL,
   created_at TEXT NOT NULL,
   PRIMARY KEY (scope, idem_key)
 );
+CREATE INDEX IF NOT EXISTS idx_idempotency_keys_created ON idempotency_keys(created_at);
 
 CREATE TABLE IF NOT EXISTS integrations (
   id TEXT PRIMARY KEY,

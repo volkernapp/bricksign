@@ -5,6 +5,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { Badge, Card, Notice, PageHeader, formatDateTime } from "@/components/ui";
 import { requireTenantContext } from "@/lib/auth";
 import { listApiKeys } from "@/lib/api-keys";
+import { IDEMPOTENCY_TTL_MS } from "@/lib/idempotency";
 import { CONTRACT_TYPES } from "@/lib/contracts";
 import { getAppOrigin } from "@/lib/env";
 import {
@@ -348,6 +349,33 @@ X-RateLimit-Reset: 2026-12-10T12:01:00.000Z
         </pre>
         <p className="tiny muted" style={{ marginTop: 8 }}>
           Las cabeceras llegan en cada respuesta correcta: así ves el cupo antes de llegar al 429. Al bloquear, espera lo que marque <code>Retry-After</code> y repite la llamada.
+        </p>
+
+        <hr className="divider" />
+        <p className="label" style={{ marginBottom: 8 }}>Reintentos sin duplicar</p>
+        <p className="small muted" style={{ marginBottom: 10 }}>
+          En <code>POST /api/v1/contracts</code> puedes mandar la cabecera{" "}
+          <code>Idempotency-Key</code> con un valor único por contrato. Si repites la llamada con la misma
+          clave y el mismo cuerpo, recibes la misma respuesta y no se crea otro contrato. La clave sirve
+          durante {IDEMPOTENCY_TTL_MS / 3_600_000} horas.
+        </p>
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Respuesta</th>
+                <th>Qué significa</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td className="mono small">201</td><td className="small">Contrato creado. En un reintento, el mismo contrato de la primera vez.</td></tr>
+              <tr><td className="mono small">409</td><td className="small">Otra petición con esa clave sigue en curso. Espera un momento y repite.</td></tr>
+              <tr><td className="mono small">422</td><td className="small">Esa clave ya se usó con otro contenido: usa una clave nueva. El alta también responde 422 si el contrato no pasa la validación.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p className="tiny muted" style={{ marginTop: 8 }}>
+          Se manda como una cabecera más: <code>Idempotency-Key: 6f1c2a9e-…</code>
         </p>
 
         <hr className="divider" />
