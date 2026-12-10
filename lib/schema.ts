@@ -65,7 +65,10 @@ CREATE TABLE IF NOT EXISTS tenants (
   contracts_month INTEGER NOT NULL DEFAULT 0,
   usage_period TEXT,
   created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
+  updated_at TEXT NOT NULL,
+  /* Id estable de la cuenta en el sistema que integra; NULL en los espacios
+     creados desde BrickSign. El índice único se crea tras la migración. */
+  external_id TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_tenants_owner ON tenants(owner_sub);
 

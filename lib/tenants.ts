@@ -36,6 +36,8 @@ export interface TenantRow {
   plan_granted_note: string | null;
   contracts_month: number;
   usage_period: string | null;
+  /** Id de la misma cuenta en el sistema que integra; NULL si nació en BrickSign. */
+  external_id: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -334,6 +336,14 @@ export async function consumeContract(tenantId: string): Promise<number> {
     tenantId,
   ]);
   return nextCount;
+}
+
+/** Resuelve la cuenta que un integrador identifica por su `external_id`. */
+export async function getTenantByExternalId(externalId: string): Promise<TenantRow | null> {
+  const id = externalId.trim();
+  if (!id) return null;
+  await ensureSchema();
+  return one<TenantRow>(`SELECT * FROM tenants WHERE external_id = ?`, [id]);
 }
 
 export async function contractsThisMonth(tenant: TenantRow): Promise<number> {

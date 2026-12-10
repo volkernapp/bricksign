@@ -262,6 +262,15 @@ export async function ensureSchema(): Promise<void> {
       for (const column of ["plan_granted_at", "plan_granted_by", "plan_granted_note"]) {
         if (!hasTenantColumn(column)) await addColumn("tenants", column, "TEXT");
       }
+      // Cuenta de un integrador (Volkern): se busca por su id externo. Los
+      // espacios creados desde BrickSign lo dejan en NULL y un índice único de
+      // SQLite no considera que dos NULL choquen.
+      if (!hasTenantColumn("external_id")) {
+        await addColumn("tenants", "external_id", "TEXT");
+      }
+      await db
+        .prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_tenants_external_id ON tenants(external_id)`)
+        .run();
 
       // The contract signing key now comes exclusively from Sites → Secrets.
       // Older builds kept an auto-generated copy in the database: drop it.
