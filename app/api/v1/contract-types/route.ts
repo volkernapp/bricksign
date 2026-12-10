@@ -1,7 +1,7 @@
 import { authenticateApiKey, json } from "@/lib/api-keys";
 import { CONTRACT_TYPES } from "@/lib/contracts";
 import { planAllowedTypes } from "@/lib/plans";
-import { rateLimitResponse } from "@/lib/rate-limit";
+import { consumeRateLimit, rateLimitExceeded, rateLimitHeaders } from "@/lib/rate-limit";
 import { tenantPlan } from "@/lib/tenants";
 
 export const dynamic = "force-dynamic";
@@ -9,8 +9,8 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const auth = await authenticateApiKey(request);
   if (!auth) return json({ error: "Clave de API no válida o revocada." }, 401);
-  const limited = await rateLimitResponse("tenant", auth.key.id);
-  if (limited) return limited;
+  const limit = await consumeRateLimit("tenant", auth.key.id);
+  if (!limit.allowed) return rateLimitExceeded(limit);
   const plan = await tenantPlan(auth.tenant);
   if (!plan.api_access) return json({ error: "El plan actual no incluye acceso a la API." }, 403);
 
@@ -35,5 +35,5 @@ export async function GET(request: Request) {
         })),
       })),
     })),
-  });
+  }, 200, rateLimitHeaders(limit));
 }

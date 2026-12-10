@@ -1,7 +1,7 @@
 import { authenticateApiRequest, isTenantCaller, json } from "@/lib/api-keys";
 import { getPlans, planAllowedTypes } from "@/lib/plans";
 import { recordPlatformUse } from "@/lib/platform-keys";
-import { rateLimitResponse } from "@/lib/rate-limit";
+import { consumeRateLimit, rateLimitExceeded, rateLimitHeaders } from "@/lib/rate-limit";
 import { tenantPlan } from "@/lib/tenants";
 
 export const dynamic = "force-dynamic";
@@ -9,8 +9,8 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const caller = await authenticateApiRequest(request);
   if (!caller) return json({ error: "Clave de API no válida o revocada." }, 401);
-  const limited = await rateLimitResponse(caller.kind, caller.key.id);
-  if (limited) return limited;
+  const limit = await consumeRateLimit(caller.kind, caller.key.id);
+  if (!limit.allowed) return rateLimitExceeded(limit);
   if (isTenantCaller(caller)) {
     const plan = await tenantPlan(caller.tenant);
     if (!plan.api_access) {
@@ -36,5 +36,5 @@ export async function GET(request: Request) {
         firma_cualificada: Boolean(item.qualified_signature),
       };
     }),
-  });
+  }, 200, rateLimitHeaders(limit));
 }

@@ -55,21 +55,23 @@ export async function consumeRateLimit(
   };
 }
 
-/** Devuelve el 429 si la clave ya gastó su cupo del minuto; si no, `null`. */
-export async function rateLimitResponse(kind: RateLimitKind, keyId: string): Promise<Response | null> {
-  const state = await consumeRateLimit(kind, keyId);
-  if (state.allowed) return null;
+/** Cupo de la ventana en curso, para las respuestas correctas. */
+export function rateLimitHeaders(state: RateLimitState): Record<string, string> {
+  return {
+    "X-RateLimit-Limit": String(state.limit),
+    "X-RateLimit-Remaining": String(state.remaining),
+    "X-RateLimit-Reset": state.resetAt,
+  };
+}
+
+/** El 429 de una clave que agotó su cupo, con las cabeceras y `Retry-After`. */
+export function rateLimitExceeded(state: RateLimitState): Response {
   return json(
     {
       error: `Demasiadas peticiones: el límite es ${state.limit} por minuto.`,
       reintentar_en: state.retryAfterSeconds,
     },
     429,
-    {
-      "Retry-After": String(state.retryAfterSeconds),
-      "X-RateLimit-Limit": String(state.limit),
-      "X-RateLimit-Remaining": String(state.remaining),
-      "X-RateLimit-Reset": state.resetAt,
-    },
+    { ...rateLimitHeaders(state), "Retry-After": String(state.retryAfterSeconds) },
   );
 }

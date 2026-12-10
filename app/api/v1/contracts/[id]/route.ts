@@ -1,6 +1,6 @@
 import { authenticateApiKey, json } from "@/lib/api-keys";
 import { renderContract } from "@/lib/contract-service";
-import { rateLimitResponse } from "@/lib/rate-limit";
+import { consumeRateLimit, rateLimitExceeded, rateLimitHeaders } from "@/lib/rate-limit";
 import { pendingSignatures } from "@/lib/signature-engine";
 import { tenantPlan, tenantDb } from "@/lib/tenants";
 
@@ -9,8 +9,8 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const auth = await authenticateApiKey(request);
   if (!auth) return json({ error: "Clave de API no válida o revocada." }, 401);
-  const limited = await rateLimitResponse("tenant", auth.key.id);
-  if (limited) return limited;
+  const limit = await consumeRateLimit("tenant", auth.key.id);
+  if (!limit.allowed) return rateLimitExceeded(limit);
   const plan = await tenantPlan(auth.tenant);
   if (!plan.api_access) return json({ error: "El plan actual no incluye acceso a la API." }, 403);
 
@@ -59,5 +59,5 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       prev_hash: signature.prev_hash,
       signed_at: signature.completed_at,
     })),
-  });
+  }, 200, rateLimitHeaders(limit));
 }

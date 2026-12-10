@@ -314,7 +314,7 @@ Herramientas:
               </tr>
             </thead>
             <tbody>
-              <tr><td className="mono small">Retry-After</td><td className="small">Segundos que hay que esperar antes de reintentar.</td></tr>
+              <tr><td className="mono small">Retry-After</td><td className="small">Solo en el 429: segundos que hay que esperar antes de reintentar.</td></tr>
               <tr><td className="mono small">X-RateLimit-Limit</td><td className="small">Peticiones permitidas por minuto en esa clave.</td></tr>
               <tr><td className="mono small">X-RateLimit-Remaining</td><td className="small">Peticiones que quedan en el minuto en curso; 0 al bloquear.</td></tr>
               <tr><td className="mono small">X-RateLimit-Reset</td><td className="small">Fin del minuto en curso, en ISO 8601. Después vuelve a haber cupo.</td></tr>
@@ -334,7 +334,7 @@ X-RateLimit-Reset: 2026-12-10T12:01:00.000Z
 }`}
         </pre>
         <p className="tiny muted" style={{ marginTop: 8 }}>
-          Las cabeceras llegan con el 429. Espera lo que marque <code>Retry-After</code> y repite la llamada.
+          Las cabeceras llegan en cada respuesta correcta: así ves el cupo antes de llegar al 429. Al bloquear, espera lo que marque <code>Retry-After</code> y repite la llamada.
         </p>
 
         <hr className="divider" />

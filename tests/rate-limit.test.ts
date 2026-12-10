@@ -6,7 +6,8 @@ import {
   consumeRateLimit,
   PLATFORM_RATE_LIMIT_PER_MINUTE,
   RATE_LIMIT_WINDOW_MS,
-  rateLimitResponse,
+  rateLimitExceeded,
+  rateLimitHeaders,
   TENANT_RATE_LIMIT_PER_MINUTE,
 } from "../lib/rate-limit";
 import { useTestEnv } from "./helpers/fake-env";
@@ -53,11 +54,12 @@ test("al pasar el límite devuelve 429 y la clave de plataforma sigue pasando", 
   await clear();
 
   for (let i = 0; i < TENANT_RATE_LIMIT_PER_MINUTE; i += 1) {
-    assert.equal(await rateLimitResponse("tenant", "key_llena"), null);
+    assert.equal((await consumeRateLimit("tenant", "key_llena", T0)).allowed, true);
   }
 
-  const blocked = await rateLimitResponse("tenant", "key_llena");
-  assert.ok(blocked, "la petición sobrante se corta");
+  const state = await consumeRateLimit("tenant", "key_llena", T0);
+  assert.equal(state.allowed, false, "la petición sobrante se corta");
+  const blocked = rateLimitExceeded(state);
   assert.equal(blocked.status, 429);
   assert.equal(blocked.headers.get("X-RateLimit-Limit"), String(TENANT_RATE_LIMIT_PER_MINUTE));
   assert.equal(blocked.headers.get("X-RateLimit-Remaining"), "0");
@@ -66,7 +68,17 @@ test("al pasar el límite devuelve 429 y la clave de plataforma sigue pasando", 
   assert.match(body.error, /Demasiadas peticiones/);
   assert.ok(body.reintentar_en > 0);
 
-  assert.equal(await rateLimitResponse("platform", "key_plataforma"), null);
+  assert.equal((await consumeRateLimit("platform", "key_plataforma", T0)).allowed, true);
+});
+
+test("las respuestas correctas llevan el cupo que queda", async () => {
+  await clear();
+
+  const headers = rateLimitHeaders(await consumeRateLimit("tenant", "key_ok", T0));
+  assert.equal(headers["X-RateLimit-Limit"], String(TENANT_RATE_LIMIT_PER_MINUTE));
+  assert.equal(headers["X-RateLimit-Remaining"], String(TENANT_RATE_LIMIT_PER_MINUTE - 1));
+  assert.equal(headers["X-RateLimit-Reset"], new Date(T0 + RATE_LIMIT_WINDOW_MS).toISOString());
+  assert.equal(headers["Retry-After"], undefined, "solo el 429 pide espera");
 });
 
 test("la ventana siguiente empieza en cero", async () => {

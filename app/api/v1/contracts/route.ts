@@ -1,6 +1,6 @@
 import { authenticateApiKey, json } from "@/lib/api-keys";
 import { createDraft } from "@/lib/contract-service";
-import { rateLimitResponse } from "@/lib/rate-limit";
+import { consumeRateLimit, rateLimitExceeded, rateLimitHeaders } from "@/lib/rate-limit";
 import { tenantPlan, tenantDb } from "@/lib/tenants";
 import type { ContractTypeId } from "@/lib/tenant-db";
 
@@ -9,8 +9,8 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const auth = await authenticateApiKey(request);
   if (!auth) return json({ error: "Clave de API no válida o revocada." }, 401);
-  const limited = await rateLimitResponse("tenant", auth.key.id);
-  if (limited) return limited;
+  const quota = await consumeRateLimit("tenant", auth.key.id);
+  if (!quota.allowed) return rateLimitExceeded(quota);
   const plan = await tenantPlan(auth.tenant);
   if (!plan.api_access) return json({ error: "El plan actual no incluye acceso a la API." }, 403);
 
@@ -34,14 +34,14 @@ export async function GET(request: Request) {
       doc_hash: contract.doc_hash,
       immutable: Boolean(contract.immutable),
     })),
-  });
+  }, 200, rateLimitHeaders(quota));
 }
 
 export async function POST(request: Request) {
   const auth = await authenticateApiKey(request);
   if (!auth) return json({ error: "Clave de API no válida o revocada." }, 401);
-  const limited = await rateLimitResponse("tenant", auth.key.id);
-  if (limited) return limited;
+  const quota = await consumeRateLimit("tenant", auth.key.id);
+  if (!quota.allowed) return rateLimitExceeded(quota);
   const plan = await tenantPlan(auth.tenant);
   if (!plan.api_access) return json({ error: "El plan actual no incluye acceso a la API." }, 403);
 
@@ -74,5 +74,6 @@ export async function POST(request: Request) {
       url: `/app/contratos/${result.contractId}`,
     },
     201,
+    rateLimitHeaders(quota),
   );
 }
